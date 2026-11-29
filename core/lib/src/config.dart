@@ -23,10 +23,10 @@ class TaxiConfig {
 
 /// Projet Firebase propre à Taxi Limdina (valeurs de google-services.json).
 class TaxiFirebase {
-  static const apiKey = 'A_REMPLIR';
-  static const appId = 'A_REMPLIR';
-  static const messagingSenderId = 'A_REMPLIR';
-  static const projectId = 'A_REMPLIR';
+  static const apiKey = 'AIzaSyDPIya4khFs0dUNWBYRbtTsHt0aEcwvbv4';
+  static const appId = '1:491638869996:android:0459af84996e07d9833ac9';
+  static const messagingSenderId = '491638869996';
+  static const projectId = 'taxi-limdina';
 
   static bool get isConfigured => !apiKey.startsWith('A_REMPLIR');
 
