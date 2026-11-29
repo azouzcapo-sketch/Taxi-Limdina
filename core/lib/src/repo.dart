@@ -1,0 +1,139 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'config.dart';
+import 'models.dart';
+
+/// Accès Firestore commun aux 3 applications.
+///   tl_config/settings  tarifs + code admin
+///   tl_drivers/{uid}    name, phone, plate, moto, status, online, position, seenAt
+///   tl_rides/{id}       client, pickup, dest, prix, statut, chauffeur, position chauffeur
+class TaxiRepo {
+  final _db = FirebaseFirestore.instance;
+  CollectionReference<Map<String, dynamic>> _c(String n) =>
+      _db.collection('${TaxiConfig.prefix}$n');
+
+  String? uid;
+
+  Future<String> signIn() async {
+    final auth = FirebaseAuth.instance;
+    final u = auth.currentUser ?? (await auth.signInAnonymously()).user!;
+    uid = u.uid;
+    return u.uid;
+  }
+
+  int get _now => DateTime.now().millisecondsSinceEpoch;
+
+  // ---------------- Réglages ----------------
+  Stream<TaxiSettings> watchSettings() => _c('config').doc('settings').snapshots().map(
+      (d) => TaxiSettings.fromMap(d.data(), TaxiConfig.defaults));
+
+  Future<void> saveSettings(TaxiSettings s) =>
+      _c('config').doc('settings').set(s.toMap());
+
+  // ---------------- Chauffeurs ----------------
+  Future<void> registerDriver({
+    required String name,
+    required String phone,
+    required String plate,
+    required String moto,
+  }) async {
+    final ref = _c('drivers').doc(uid);
+    final exists = (await ref.get()).exists;
+    await ref.set({
+      'name': name,
+      'phone': phone,
+      'plate': plate,
+      'moto': moto,
+      if (!exists) 'status': DriverStatus.pending.name,
+      if (!exists) 'online': false,
+      'seenAt': _now,
+    }, SetOptions(merge: true));
+  }
+
+  Stream<Driver?> watchDriver(String id) => _c('drivers').doc(id).snapshots().map(
+      (d) => d.data() == null ? null : Driver.fromMap(d.id, d.data()!));
+
+  Stream<List<Driver>> watchDrivers() => _c('drivers').snapshots().map((q) =>
+      q.docs.map((d) => Driver.fromMap(d.id, d.data())).toList()
+        ..sort((a, b) => a.status.index.compareTo(b.status.index)));
+
+  Future<void> setDriverStatus(String id, DriverStatus s) => _c('drivers')
+      .doc(id)
+      .update({'status': s.name, if (s != DriverStatus.approved) 'online': false});
+
+  Future<void> setOnline(String id, bool online, GeoPoint2? pos) =>
+      _c('drivers').doc(id).update({
+        'online': online,
+        if (pos != null) 'position': pos.toMap(),
+        'seenAt': _now,
+      });
+
+  Future<void> updateDriverPosition(String id, GeoPoint2 pos, {String? rideId}) async {
+    final b = _db.batch();
+    b.update(_c('drivers').doc(id), {'position': pos.toMap(), 'seenAt': _now});
+    if (rideId != null) b.update(_c('rides').doc(rideId), {'driverPos': pos.toMap()});
+    await b.commit();
+  }
+
+  // ---------------- Courses ----------------
+  Future<String> requestRide(Ride r) async {
+    final ref = await _c('rides').add(r.toNewMap());
+    return ref.id;
+  }
+
+  Stream<Ride?> watchRide(String id) => _c('rides').doc(id).snapshots().map(
+      (d) => d.data() == null ? null : Ride.fromMap(d.id, d.data()!));
+
+  List<Ride> _sorted(QuerySnapshot<Map<String, dynamic>> q) =>
+      q.docs.map((d) => Ride.fromMap(d.id, d.data())).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  Stream<List<Ride>> watchClientRides(String clientId) => _c('rides')
+      .where('clientId', isEqualTo: clientId)
+      .limit(100)
+      .snapshots()
+      .map(_sorted);
+
+  Stream<List<Ride>> watchDriverRides(String driverId) => _c('rides')
+      .where('driverId', isEqualTo: driverId)
+      .limit(300)
+      .snapshots()
+      .map(_sorted);
+
+  /// Demandes en attente (moins de 30 minutes).
+  Stream<List<Ride>> watchOpenRides() => _c('rides')
+      .where('status', isEqualTo: RideStatus.requested.name)
+      .limit(50)
+      .snapshots()
+      .map((q) => _sorted(q)
+          .where((r) => DateTime.now().difference(r.createdAt).inMinutes < 30)
+          .toList());
+
+  Stream<List<Ride>> watchAllRides() => _c('rides')
+      .orderBy('createdAtMs', descending: true)
+      .limit(500)
+      .snapshots()
+      .map(_sorted);
+
+  /// Le premier chauffeur qui accepte prend la course.
+  Future<bool> acceptRide(String rideId, Driver d, GeoPoint2? pos) =>
+      _db.runTransaction((tx) async {
+        final ref = _c('rides').doc(rideId);
+        final snap = await tx.get(ref);
+        if (snap.data()?['status'] != RideStatus.requested.name) return false;
+        tx.update(ref, {
+          'status': RideStatus.accepted.name,
+          'driverId': d.id,
+          'driverName': d.name,
+          'driverPhone': d.phone,
+          'driverPlate': d.plate,
+          if (pos != null) 'driverPos': pos.toMap(),
+          'acceptedAtMs': _now,
+        });
+        return true;
+      });
+
+  Future<void> setRideStatus(String rideId, RideStatus s) => _c('rides')
+      .doc(rideId)
+      .update({'status': s.name, '${s.name}AtMs': _now});
+}

@@ -1,0 +1,30 @@
+name: taxi_limdina_admin
+description: Taxi Limdina – application admin.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  tl_core:
+    path: ../core
+  provider: ^6.1.2
+  flutter_map: any
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: any
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/icon.png
+  adaptive_icon_background: "#22242A"
+  adaptive_icon_foreground: assets/icon_fg.png
+  min_sdk_android: 23
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,23 @@
+name: tl_core
+description: Code partagé des 3 applications Taxi Limdina.
+publish_to: "none"
+version: 1.0.0
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  provider: ^6.1.2
+  google_fonts: ^6.2.1
+  url_launcher: ^6.3.0
+  shared_preferences: ^2.3.0
+  firebase_core: any
+  firebase_auth: any
+  cloud_firestore: any
+  flutter_map: any
+  latlong2: any
+  geolocator: any

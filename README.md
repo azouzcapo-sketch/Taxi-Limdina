@@ -1,0 +1,31 @@
+# Taxi Limdina
+
+Taxi moto en 3 applications Android séparées (interface en arabe tunisien) :
+
+| Dossier | Application | Rôle |
+|---|---|---|
+| `client_app` | **Taxi Limdina** | choisir la destination sur la carte, voir le prix, demander une moto, suivre le chauffeur, l'appeler |
+| `driver_app` | **Taxi Limdina Chauffeur** | inscription (validée par l'admin), en ligne / hors ligne, accepter une course, étapes de la course, gains du jour |
+| `admin_app` | **Taxi Limdina Admin** | valider / bloquer les chauffeurs, toutes les courses, statistiques, tarifs, commission, code admin |
+
+`core` contient le code commun (Firebase, modèles, carte OpenStreetMap, thème).
+
+Course : `requested` → `accepted` → `arrived` → `started` → `completed` (ou `cancelled`).
+Prix = prix de base + prix/km × distance (à vol d'oiseau +30 %), minimum garanti, arrondi au demi-dinar.
+
+## APK
+
+Chaque envoi sur GitHub fabrique les 3 APK (onglet **Actions** → dernier run → **Artifacts**).
+
+## Firebase
+
+Projet Firebase propre à Taxi Limdina. Remplir `TaxiFirebase` dans `core/lib/src/config.dart`
+avec les valeurs de `google-services.json`, activer **Authentication → Anonyme** et créer **Firestore**.
+Règles minimales : lecture / écriture pour les utilisateurs connectés.
+
+## À faire avant de publier
+
+- Changer le code Admin (`0000`) depuis l'app Admin → الأسوام.
+- Vérifier les tarifs, la ville par défaut (`TaxiConfig.defaultLat/Lng`).
+- Prochaines étapes : connexion par SMS, notifications de nouvelle course, règles Firestore par rôle,
+  serveur de tuiles cartographiques dédié si l'usage grandit (politique d'usage OpenStreetMap).

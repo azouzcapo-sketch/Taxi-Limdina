@@ -1,0 +1,493 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:tl_core/tl_core.dart';
+
+Future<void> main() => runTaxiApp(
+      title: 'Taxi Limdina Admin',
+      prefsKey: 'tl_admin',
+      home: const AdminGate(),
+    );
+
+/// Code Admin demandé à chaque ouverture.
+class AdminGate extends StatefulWidget {
+  const AdminGate({super.key});
+  @override
+  State<AdminGate> createState() => _AdminGateState();
+}
+
+class _AdminGateState extends State<AdminGate> {
+  final _pin = TextEditingController();
+  bool _ok = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _pin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_ok) return const AdminHome();
+    final app = context.watch<TaxiApp>();
+    return Scaffold(
+      backgroundColor: TC.black,
+      body: SafeArea(
+        child: ListView(padding: const EdgeInsets.fromLTRB(24, 60, 24, 24), children: [
+          const Icon(Icons.admin_panel_settings, color: TC.yellow, size: 64),
+          const SizedBox(height: 16),
+          const Text('Taxi Limdina · Admin',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 28),
+          TextField(
+            controller: _pin,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.center,
+            decoration: InputDecoration(labelText: 'كود الـAdmin', errorText: _error),
+            onSubmitted: (_) => _check(app),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: TC.yellow,
+                foregroundColor: TC.black,
+                minimumSize: const Size.fromHeight(54)),
+            onPressed: () => _check(app),
+            child: const Text('ادخل'),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  void _check(TaxiApp app) => setState(() {
+        _ok = _pin.text.trim() == app.settings.adminPin;
+        _error = _ok ? null : 'الكود غالط';
+      });
+}
+
+class AdminHome extends StatefulWidget {
+  const AdminHome({super.key});
+  @override
+  State<AdminHome> createState() => _AdminHomeState();
+}
+
+class _AdminHomeState extends State<AdminHome> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.read<TaxiApp>();
+    const titles = ['الإحصائيات', 'الكورسات', 'الشوافر', 'الأسوام والإعدادات'];
+    return StreamBuilder<List<Ride>>(
+      stream: app.repo.watchAllRides(),
+      builder: (context, rs) => StreamBuilder<List<Driver>>(
+        stream: app.repo.watchDrivers(),
+        builder: (context, ds) {
+          final rides = rs.data ?? const <Ride>[];
+          final drivers = ds.data ?? const <Driver>[];
+          final pending = drivers.where((d) => d.status == DriverStatus.pending).length;
+          return Scaffold(
+            appBar: AppBar(title: Text('Admin · ${titles[_tab]}')),
+            body: IndexedStack(index: _tab, children: [
+              _Stats(rides: rides, drivers: drivers),
+              _Rides(rides: rides),
+              _Drivers(drivers: drivers),
+              const _Settings(),
+            ]),
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: _tab,
+              onDestinationSelected: (i) => setState(() => _tab = i),
+              destinations: [
+                const NavigationDestination(icon: Icon(Icons.insights_outlined), label: 'الإحصائيات'),
+                const NavigationDestination(icon: Icon(Icons.route_outlined), label: 'الكورسات'),
+                NavigationDestination(
+                    icon: Badge(
+                        isLabelVisible: pending > 0,
+                        label: Text('$pending'),
+                        child: const Icon(Icons.sports_motorsports_outlined)),
+                    label: 'الشوافر'),
+                const NavigationDestination(icon: Icon(Icons.tune), label: 'الأسوام'),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ---------------- Statistiques ----------------
+
+class _Stats extends StatelessWidget {
+  final List<Ride> rides;
+  final List<Driver> drivers;
+  const _Stats({required this.rides, required this.drivers});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<TaxiApp>().settings;
+    final now = DateTime.now();
+    bool isToday(DateTime d) => d.year == now.year && d.month == now.month && d.day == now.day;
+    final done = rides.where((r) => r.status == RideStatus.completed).toList();
+    final doneToday = done.where((r) => isToday(r.createdAt)).toList();
+    final todayAll = rides.where((r) => isToday(r.createdAt)).length;
+    final cancelledToday =
+        rides.where((r) => isToday(r.createdAt) && r.status == RideStatus.cancelled).length;
+    final revenueToday = doneToday.fold(0.0, (a, r) => a + r.price);
+    final commissionToday = revenueToday * s.commissionPercent / 100;
+    final commissionAll = done.fold(0.0, (a, r) => a + r.price) * s.commissionPercent / 100;
+    final active = rides.where((r) => r.status.isActive).length;
+    final online = drivers.where((d) => d.online && d.status == DriverStatus.approved).length;
+
+    // Classement des chauffeurs (courses terminées).
+    final byDriver = <String, (String, int, double)>{};
+    for (final r in done) {
+      final k = r.driverId ?? '';
+      final cur = byDriver[k] ?? (r.driverName ?? '—', 0, 0.0);
+      byDriver[k] = (cur.$1, cur.$2 + 1, cur.$3 + r.price);
+    }
+    final ranking = byDriver.values.toList()..sort((a, b) => b.$2.compareTo(a.$2));
+
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: 1.7,
+        children: [
+          _Kpi('كورسات اليوم', '$todayAll', Icons.today_outlined),
+          _Kpi('وفات اليوم', '${doneToday.length}', Icons.check_circle_outline),
+          _Kpi('مداخيل اليوم', money(revenueToday), Icons.payments_outlined),
+          _Kpi('كوميسيون اليوم', money(commissionToday), Icons.account_balance_wallet_outlined),
+          _Kpi('كورسات توا', '$active', Icons.two_wheeler),
+          _Kpi('شوافر en ligne', '$online', Icons.wifi_tethering),
+          _Kpi('تلغات اليوم', '$cancelledToday', Icons.cancel_outlined),
+          _Kpi('كوميسيون الكل', money(commissionAll), Icons.savings_outlined),
+        ],
+      ),
+      const SizedBox(height: 16),
+      const Text('أحسن الشوافر', style: TextStyle(fontWeight: FontWeight.w800)),
+      const SizedBox(height: 8),
+      if (ranking.isEmpty)
+        const Text('مازال ما فما حتى كورسة وفات.', style: TextStyle(color: TC.muted))
+      else
+        for (final e in ranking.take(10))
+          Panel(
+            child: Row(children: [
+              const Icon(Icons.sports_motorsports_outlined),
+              const SizedBox(width: 10),
+              Expanded(child: Text(e.$1)),
+              Text('${e.$2} كورسة · ${money(e.$3)}',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+          ),
+    ]);
+  }
+}
+
+class _Kpi extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  const _Kpi(this.label, this.value, this.icon);
+
+  @override
+  Widget build(BuildContext context) => Panel(
+        margin: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(children: [
+              Icon(icon, size: 18, color: TC.muted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(label,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5, color: TC.muted)),
+              ),
+            ]),
+            FittedBox(
+                child: Text(value,
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
+          ],
+        ),
+      );
+}
+
+// ---------------- Courses ----------------
+
+class _Rides extends StatefulWidget {
+  final List<Ride> rides;
+  const _Rides({required this.rides});
+  @override
+  State<_Rides> createState() => _RidesState();
+}
+
+class _RidesState extends State<_Rides> {
+  RideStatus? _filter;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.read<TaxiApp>();
+    final list = widget.rides.where((r) => _filter == null || r.status == _filter).toList();
+    return Column(children: [
+      SizedBox(
+        height: 56,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: ChoiceChip(
+                label: Text('الكل (${widget.rides.length})'),
+                selected: _filter == null,
+                onSelected: (_) => setState(() => _filter = null),
+              ),
+            ),
+            for (final s in RideStatus.values)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: ChoiceChip(
+                  label: Text(s.short),
+                  selected: _filter == s,
+                  onSelected: (_) => setState(() => _filter = s),
+                ),
+              ),
+          ],
+        ),
+      ),
+      Expanded(
+        child: list.isEmpty
+            ? const EmptyState(icon: Icons.route_outlined, text: 'ما فما حتى كورسة.')
+            : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+                for (final r in list)
+                  Panel(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Expanded(
+                          child: Text('#${r.shortId} · ${r.clientName}',
+                              style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                        RideStatusChip(r.status),
+                      ]),
+                      const SizedBox(height: 4),
+                      Text('لـ: ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} كم · ${money(r.price)}',
+                          style: const TextStyle(fontSize: 13)),
+                      Text('الشوفور: ${r.driverName ?? 'مازال'}',
+                          style: const TextStyle(fontSize: 13, color: TC.muted)),
+                      Text(
+                          '${r.createdAt.day}/${r.createdAt.month} ${r.createdAt.hour.toString().padLeft(2, '0')}:${r.createdAt.minute.toString().padLeft(2, '0')}',
+                          style: const TextStyle(fontSize: 12, color: TC.muted)),
+                      Row(children: [
+                        CallButton(phone: r.clientPhone, tooltip: 'كلّم الحريف'),
+                        const SizedBox(width: 6),
+                        if (r.driverPhone != null)
+                          CallButton(phone: r.driverPhone!, tooltip: 'كلّم الشوفور'),
+                        const Spacer(),
+                        if (r.status.isActive)
+                          TextButton(
+                            style: TextButton.styleFrom(foregroundColor: TC.red),
+                            onPressed: () async {
+                              if (await confirm(context, 'تلغي الكورسة هاذي؟', yes: 'ألغي')) {
+                                await app.repo.setRideStatus(r.id, RideStatus.cancelled);
+                              }
+                            },
+                            child: const Text('ألغي'),
+                          ),
+                      ]),
+                    ]),
+                  ),
+              ]),
+      ),
+    ]);
+  }
+}
+
+// ---------------- Chauffeurs ----------------
+
+class _Drivers extends StatelessWidget {
+  final List<Driver> drivers;
+  const _Drivers({required this.drivers});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.read<TaxiApp>();
+    if (drivers.isEmpty) {
+      return const EmptyState(
+          icon: Icons.sports_motorsports_outlined,
+          text: 'مازال حتى شوفور ما تسجّل. خلّيهم يسطّبو Taxi Limdina Chauffeur.');
+    }
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      for (final d in drivers)
+        Panel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                child: Text(d.name,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              ),
+              _DriverChip(d),
+            ]),
+            Text('موتو: ${d.plate} · ${d.moto}', style: const TextStyle(fontSize: 13)),
+            Text(d.phone,
+                textDirection: TextDirection.ltr,
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontSize: 13, color: TC.muted)),
+            const SizedBox(height: 8),
+            Row(children: [
+              CallButton(phone: d.phone, tooltip: 'كلّم الشوفور'),
+              const Spacer(),
+              if (d.status != DriverStatus.approved)
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: TC.green),
+                  onPressed: () => app.repo.setDriverStatus(d.id, DriverStatus.approved),
+                  child: const Text('اقبلو'),
+                ),
+              if (d.status != DriverStatus.blocked) ...[
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(foregroundColor: TC.red),
+                  onPressed: () async {
+                    if (await confirm(context, 'توقّف ${d.name}؟',
+                        body: 'ما عادش ينجم ياخذ كورسات.', yes: 'وقّفو')) {
+                      await app.repo.setDriverStatus(d.id, DriverStatus.blocked);
+                    }
+                  },
+                  child: const Text('وقّفو'),
+                ),
+              ],
+            ]),
+          ]),
+        ),
+    ]);
+  }
+}
+
+class _DriverChip extends StatelessWidget {
+  final Driver d;
+  const _DriverChip(this.d);
+
+  @override
+  Widget build(BuildContext context) {
+    final (String t, Color bg, Color fg) = switch (d.status) {
+      DriverStatus.pending => ('يستنّى الموافقة', TC.yellowSoft, TC.yellowDark),
+      DriverStatus.blocked => ('موقوف', TC.redSoft, TC.red),
+      DriverStatus.approved => d.online
+          ? ('En ligne', TC.greenSoft, TC.green)
+          : ('Hors ligne', TC.blueSoft, TC.blue),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      child: Text(t, style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w700)),
+    );
+  }
+}
+
+// ---------------- Tarifs et réglages ----------------
+
+class _Settings extends StatefulWidget {
+  const _Settings();
+  @override
+  State<_Settings> createState() => _SettingsState();
+}
+
+class _SettingsState extends State<_Settings> {
+  final _form = GlobalKey<FormState>();
+  late final TaxiSettings s = context.read<TaxiApp>().settings;
+  late final _base = TextEditingController(text: s.baseFare.toStringAsFixed(3));
+  late final _km = TextEditingController(text: s.perKm.toStringAsFixed(3));
+  late final _min = TextEditingController(text: s.minFare.toStringAsFixed(3));
+  late final _com = TextEditingController(text: s.commissionPercent.toStringAsFixed(0));
+  late final _pin = TextEditingController(text: s.adminPin);
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    for (final c in [_base, _km, _min, _com, _pin]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  double? _n(String v) => double.tryParse(v.trim().replaceAll(',', '.'));
+  String? _valid(String? v) {
+    final n = _n(v ?? '');
+    return (n == null || n < 0) ? 'رقم موش صحيح' : null;
+  }
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await context.read<TaxiApp>().repo.saveSettings(TaxiSettings(
+            adminPin: _pin.text.trim(),
+            baseFare: _n(_base.text)!,
+            perKm: _n(_km.text)!,
+            minFare: _n(_min.text)!,
+            commissionPercent: _n(_com.text)!,
+          ));
+      messenger.showSnackBar(const SnackBar(content: Text('تسجّل ✓')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('ما تسجّلش. ثبّت في الإنترنت وعاود.')));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final live = context.watch<TaxiApp>().settings;
+    InputDecoration dec(String l, {String? suffix, String? help}) =>
+        InputDecoration(labelText: l, suffixText: suffix, helperText: help);
+    const kb = TextInputType.numberWithOptions(decimal: true);
+    return Form(
+      key: _form,
+      child: ListView(padding: const EdgeInsets.all(16), children: [
+        Panel(
+          child: Text(
+              'مثال: كورسة 5 كم = ${money(live.priceFor(5))} · الشوفور ياخذ ${money(live.driverShare(live.priceFor(5)))}',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        TextFormField(
+            controller: _base, keyboardType: kb, validator: _valid,
+            decoration: dec('سوم البداية', suffix: 'د.ت')),
+        const SizedBox(height: 12),
+        TextFormField(
+            controller: _km, keyboardType: kb, validator: _valid,
+            decoration: dec('سوم الكيلومتر', suffix: 'د.ت')),
+        const SizedBox(height: 12),
+        TextFormField(
+            controller: _min, keyboardType: kb, validator: _valid,
+            decoration: dec('أقل سوم للكورسة', suffix: 'د.ت')),
+        const SizedBox(height: 12),
+        TextFormField(
+            controller: _com, keyboardType: kb,
+            validator: (v) {
+              final n = _n(v ?? '');
+              return (n == null || n < 0 || n > 100) ? 'بين 0 و 100' : null;
+            },
+            decoration: dec('الكوميسيون متاعك', suffix: '%', help: 'من كل كورسة تخلّصت')),
+        const SizedBox(height: 12),
+        TextFormField(
+            controller: _pin,
+            keyboardType: TextInputType.number,
+            validator: (v) => (v == null || v.trim().length < 4) ? 'على الأقل 4 أرقام' : null,
+            decoration: dec('كود الـAdmin', help: 'بدّلو على 0000 وما تعطيه لحد')),
+        const SizedBox(height: 20),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
+          onPressed: _busy ? null : _save,
+          child: Text(_busy ? 'لحظة…' : 'سجّل'),
+        ),
+      ]),
+    );
+  }
+}

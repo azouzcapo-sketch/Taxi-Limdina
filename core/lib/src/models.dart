@@ -1,0 +1,201 @@
+class GeoPoint2 {
+  final double lat;
+  final double lng;
+  const GeoPoint2(this.lat, this.lng);
+
+  Map<String, Object?> toMap() => {'lat': lat, 'lng': lng};
+  static GeoPoint2? fromMap(Object? m) {
+    if (m is! Map) return null;
+    final lat = (m['lat'] as num?)?.toDouble();
+    final lng = (m['lng'] as num?)?.toDouble();
+    return (lat == null || lng == null) ? null : GeoPoint2(lat, lng);
+  }
+}
+
+class TaxiSettings {
+  final String adminPin;
+  final double baseFare;
+  final double perKm;
+  final double minFare;
+  final double commissionPercent;
+  const TaxiSettings({
+    required this.adminPin,
+    required this.baseFare,
+    required this.perKm,
+    required this.minFare,
+    required this.commissionPercent,
+  });
+
+  double priceFor(double km) {
+    final p = baseFare + perKm * km;
+    final v = p < minFare ? minFare : p;
+    return (v * 2).ceil() / 2; // arrondi au demi-dinar
+  }
+
+  double driverShare(double price) => price * (1 - commissionPercent / 100);
+
+  Map<String, Object?> toMap() => {
+        'adminPin': adminPin,
+        'baseFare': baseFare,
+        'perKm': perKm,
+        'minFare': minFare,
+        'commissionPercent': commissionPercent,
+      };
+
+  static TaxiSettings fromMap(Map<String, dynamic>? m, TaxiSettings d) {
+    if (m == null) return d;
+    double n(String k, double def) => (m[k] as num?)?.toDouble() ?? def;
+    return TaxiSettings(
+      adminPin: (m['adminPin'] as String?) ?? d.adminPin,
+      baseFare: n('baseFare', d.baseFare),
+      perKm: n('perKm', d.perKm),
+      minFare: n('minFare', d.minFare),
+      commissionPercent: n('commissionPercent', d.commissionPercent),
+    );
+  }
+}
+
+enum DriverStatus { pending, approved, blocked }
+
+class Driver {
+  final String id;
+  final String name;
+  final String phone;
+  final String plate;
+  final String moto;
+  final DriverStatus status;
+  final bool online;
+  final GeoPoint2? position;
+  final DateTime? seenAt;
+  const Driver({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.plate,
+    required this.moto,
+    this.status = DriverStatus.pending,
+    this.online = false,
+    this.position,
+    this.seenAt,
+  });
+
+  static Driver fromMap(String id, Map<String, dynamic> m) => Driver(
+        id: id,
+        name: m['name'] ?? '',
+        phone: m['phone'] ?? '',
+        plate: m['plate'] ?? '',
+        moto: m['moto'] ?? '',
+        status: DriverStatus.values.firstWhere((s) => s.name == m['status'],
+            orElse: () => DriverStatus.pending),
+        online: m['online'] ?? false,
+        position: GeoPoint2.fromMap(m['position']),
+        seenAt: (m['seenAt'] as num?) == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch((m['seenAt'] as num).toInt()),
+      );
+}
+
+enum RideStatus { requested, accepted, arrived, started, completed, cancelled }
+
+extension RideStatusX on RideStatus {
+  String get label => switch (this) {
+        RideStatus.requested => 'نلوّجو على شوفور…',
+        RideStatus.accepted => 'الشوفور جاي ليك',
+        RideStatus.arrived => 'الشوفور وصل، يستنّى فيك',
+        RideStatus.started => 'في الطريق',
+        RideStatus.completed => 'الكورسة وفات',
+        RideStatus.cancelled => 'الكورسة تلغات',
+      };
+  String get short => switch (this) {
+        RideStatus.requested => 'تستنّى',
+        RideStatus.accepted => 'مقبولة',
+        RideStatus.arrived => 'وصل',
+        RideStatus.started => 'في الطريق',
+        RideStatus.completed => 'وفات',
+        RideStatus.cancelled => 'تلغات',
+      };
+  bool get isActive =>
+      this == RideStatus.requested ||
+      this == RideStatus.accepted ||
+      this == RideStatus.arrived ||
+      this == RideStatus.started;
+}
+
+class Ride {
+  final String id;
+  final String clientId;
+  final String clientName;
+  final String clientPhone;
+  final GeoPoint2 pickup;
+  final String pickupLabel;
+  final GeoPoint2 dest;
+  final String destLabel;
+  final double distanceKm;
+  final double price;
+  final RideStatus status;
+  final String? driverId;
+  final String? driverName;
+  final String? driverPhone;
+  final String? driverPlate;
+  final GeoPoint2? driverPos;
+  final DateTime createdAt;
+
+  const Ride({
+    required this.id,
+    required this.clientId,
+    required this.clientName,
+    required this.clientPhone,
+    required this.pickup,
+    required this.pickupLabel,
+    required this.dest,
+    required this.destLabel,
+    required this.distanceKm,
+    required this.price,
+    required this.status,
+    required this.createdAt,
+    this.driverId,
+    this.driverName,
+    this.driverPhone,
+    this.driverPlate,
+    this.driverPos,
+  });
+
+  String get shortId =>
+      id.length > 5 ? id.substring(0, 5).toUpperCase() : id.toUpperCase();
+
+  Map<String, Object?> toNewMap() => {
+        'clientId': clientId,
+        'clientName': clientName,
+        'clientPhone': clientPhone,
+        'pickup': pickup.toMap(),
+        'pickupLabel': pickupLabel,
+        'dest': dest.toMap(),
+        'destLabel': destLabel,
+        'distanceKm': distanceKm,
+        'price': price,
+        'status': RideStatus.requested.name,
+        'createdAtMs': createdAt.millisecondsSinceEpoch,
+      };
+
+  static Ride fromMap(String id, Map<String, dynamic> m) => Ride(
+        id: id,
+        clientId: m['clientId'] ?? '',
+        clientName: m['clientName'] ?? '',
+        clientPhone: m['clientPhone'] ?? '',
+        pickup: GeoPoint2.fromMap(m['pickup']) ?? const GeoPoint2(0, 0),
+        pickupLabel: m['pickupLabel'] ?? '',
+        dest: GeoPoint2.fromMap(m['dest']) ?? const GeoPoint2(0, 0),
+        destLabel: m['destLabel'] ?? '',
+        distanceKm: (m['distanceKm'] as num?)?.toDouble() ?? 0,
+        price: (m['price'] as num?)?.toDouble() ?? 0,
+        status: RideStatus.values.firstWhere((s) => s.name == m['status'],
+            orElse: () => RideStatus.requested),
+        driverId: m['driverId'] as String?,
+        driverName: m['driverName'] as String?,
+        driverPhone: m['driverPhone'] as String?,
+        driverPlate: m['driverPlate'] as String?,
+        driverPos: GeoPoint2.fromMap(m['driverPos']),
+        createdAt: DateTime.fromMillisecondsSinceEpoch(
+            (m['createdAtMs'] as num?)?.toInt() ?? 0),
+      );
+}
