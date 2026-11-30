@@ -250,6 +250,31 @@ class _Rides extends StatefulWidget {
 class _RidesState extends State<_Rides> {
   RideStatus? _filter;
 
+  Future<void> _deleteMany(BuildContext context, List<Ride> list) async {
+    final repo = context.read<TaxiApp>().repo;
+    final messenger = ScaffoldMessenger.of(context);
+    final active = list.where((r) => r.status.isActive).length;
+    final ids = list.where((r) => !r.status.isActive).map((r) => r.id).toList();
+    if (ids.isEmpty) {
+      messenger.showSnackBar(const SnackBar(content: Text('ما فما حتى كورسة توفات ولا تلغات باش تتفسخ.')));
+      return;
+    }
+    final ok = await confirm(
+      context,
+      'تفسخ ${ids.length} كورسة؟',
+      body: 'تتفسخ بالكل وما تنجمش ترجّعها، وتخرج من الإحصائيات والحسابات.'
+          '${active > 0 ? '\nالكورسات اللي خدّامة توا ($active) ما تتفسخش.' : ''}',
+      yes: 'فسّخ',
+    );
+    if (!ok) return;
+    try {
+      await repo.deleteRides(ids);
+      messenger.showSnackBar(SnackBar(content: Text('تفسخو ${ids.length} كورسة')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('ما تعدّاش. عاود.')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.read<TaxiApp>();
@@ -281,6 +306,20 @@ class _RidesState extends State<_Rides> {
           ],
         ),
       ),
+      if (list.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Row(children: [
+            Text('${list.length} كورسة', style: const TextStyle(color: TC.muted)),
+            const Spacer(),
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: TC.red),
+              onPressed: () => _deleteMany(context, list),
+              icon: const Icon(Icons.delete_sweep_outlined),
+              label: Text(_filter == null ? 'فسّخ الكل' : 'فسّخ "${_filter!.short}"'),
+            ),
+          ]),
+        ),
       Expanded(
         child: list.isEmpty
             ? const EmptyState(icon: Icons.route_outlined, text: 'ما فما حتى كورسة.')
@@ -332,6 +371,17 @@ class _RidesState extends State<_Rides> {
                               }
                             },
                             child: const Text('ألغي'),
+                          ),
+                        if (!r.status.isActive)
+                          IconButton(
+                            tooltip: 'فسّخ الكورسة',
+                            icon: const Icon(Icons.delete_outline, color: TC.red),
+                            onPressed: () async {
+                              if (await confirm(context, 'تفسخ الكورسة #${r.shortId}؟',
+                                  body: 'ما تنجمش ترجّعها، وتخرج من الحسابات.', yes: 'فسّخ')) {
+                                await app.repo.deleteRide(r.id);
+                              }
+                            },
                           ),
                       ]),
                     ]),

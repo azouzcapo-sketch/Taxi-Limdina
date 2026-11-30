@@ -272,6 +272,19 @@ class TaxiRepo {
     await b.commit();
   }
 
+  Future<void> deleteRide(String id) => _c('rides').doc(id).delete();
+
+  /// Supprime plusieurs courses (par paquets de 400).
+  Future<void> deleteRides(List<String> ids) async {
+    for (var i = 0; i < ids.length; i += 400) {
+      final b = _db.batch();
+      for (final id in ids.skip(i).take(400)) {
+        b.delete(_c('rides').doc(id));
+      }
+      await b.commit();
+    }
+  }
+
   Future<void> setRideStatus(String rideId, RideStatus s) => _c('rides')
       .doc(rideId)
       .update({'status': s.name, '${s.name}AtMs': _now});
