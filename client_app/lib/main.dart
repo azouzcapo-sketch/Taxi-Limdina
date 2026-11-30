@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +8,7 @@ import 'package:tl_core/tl_core.dart';
 Future<void> main() => runTaxiApp(
       title: 'Taxi Limdina',
       prefsKey: 'tl_client',
+      anonymous: false,
       home: const ClientRoot(),
     );
 
@@ -16,7 +18,8 @@ class ClientRoot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<TaxiApp>();
-    if (app.local['name'] == null) return const ClientLogin();
+    if (app.uid.isEmpty) return const ClientLogin();
+    if (app.local['uid'] != app.uid) return _ProfileLoader(uid: app.uid);
     return StreamBuilder<List<Ride>>(
       stream: app.repo.watchClientRides(app.uid),
       builder: (context, snap) {
@@ -47,12 +50,80 @@ class _ClientLoginState extends State<ClientLogin> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _email = TextEditingController();
+  final _pass = TextEditingController();
+  bool _signup = false;
+  bool _busy = false;
+  bool _hide = true;
 
   @override
   void dispose() {
-    _name.dispose();
-    _phone.dispose();
+    for (final c in [_name, _phone, _email, _pass]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  String _message(Object e) {
+    final code = e is FirebaseAuthException ? e.code : '';
+    return switch (code) {
+      'invalid-email' => 'الإيمايل موش صحيح.',
+      'user-not-found' || 'wrong-password' || 'invalid-credential' =>
+        'الإيمايل ولا كلمة السر غالطين.',
+      'email-already-in-use' => 'الإيمايل هذا عندو كونت. ادخل بيه، ولا اختار "نسيت كلمة السر".',
+      'weak-password' => 'كلمة السر ضعيفة: على الأقل 6 حروف.',
+      'too-many-requests' => 'برشا محاولات. استنّى شوية وعاود.',
+      'network-request-failed' => 'ما فماش إنترنت. ثبّت وعاود.',
+      'operation-not-allowed' => 'الدخول بالإيمايل مازال ما تفعّلش في Firebase.',
+      _ => 'صار مشكل. عاود بعد شوية.',
+    };
+  }
+
+  Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
+    final app = context.read<TaxiApp>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      final email = _email.text.trim();
+      final String id;
+      if (_signup) {
+        id = await app.repo.signUpEmail(
+            email: email,
+            password: _pass.text,
+            name: _name.text.trim(),
+            phone: _phone.text.trim());
+        await app.saveLocal({
+          'uid': id,
+          'name': _name.text.trim(),
+          'phone': _phone.text.trim(),
+          'email': email,
+        });
+      } else {
+        id = await app.repo.signInEmail(email, _pass.text);
+      }
+      app.setUid(id);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_message(e))));
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _forgot() async {
+    final app = context.read<TaxiApp>();
+    final messenger = ScaffoldMessenger.of(context);
+    final email = _email.text.trim();
+    if (!email.contains('@')) {
+      messenger.showSnackBar(const SnackBar(content: Text('اكتب الإيمايل متاعك الفوق، ومن بعد انزل هوني.')));
+      return;
+    }
+    try {
+      await app.repo.resetPassword(email);
+      messenger.showSnackBar(SnackBar(
+          content: Text('بعثنالك إيمايل لـ $email باش تبدّل كلمة السر. ثبّت زادة في Spam.')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_message(e))));
+    }
   }
 
   @override
@@ -63,7 +134,7 @@ class _ClientLoginState extends State<ClientLogin> {
       body: SafeArea(
         child: Form(
           key: _form,
-          child: ListView(padding: const EdgeInsets.fromLTRB(24, 40, 24, 24), children: [
+          child: ListView(padding: const EdgeInsets.fromLTRB(24, 32, 24, 24), children: [
             Container(
               width: 72,
               height: 72,
@@ -71,25 +142,72 @@ class _ClientLoginState extends State<ClientLogin> {
               child: const Icon(Icons.two_wheeler, size: 44, color: TC.black),
             ),
             const SizedBox(height: 18),
-const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
+            const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
             Text('Taxi Limdina', style: t.headlineSmall?.copyWith(color: Colors.white)),
             const Text('موتو توصلك وين ما تحب، بسرعة وبسوم واضح',
                 style: TextStyle(color: TC.onDarkMuted, fontSize: 15)),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                foregroundColor: Colors.white,
+                selectedForegroundColor: TC.black,
+                selectedBackgroundColor: TC.yellow,
+                side: const BorderSide(color: TC.black2),
+              ),
+              segments: const [
+                ButtonSegment(value: false, label: Text('عندي كونت')),
+                ButtonSegment(value: true, label: Text('كونت جديد')),
+              ],
+              selected: {_signup},
+              onSelectionChanged: (v) => setState(() => _signup = v.first),
+            ),
+            const SizedBox(height: 20),
+            if (_signup) ...[
+              TextFormField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'الإسم'),
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'لازم' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: 'رقم التليفون'),
+                validator: (v) => (v == null || v.replaceAll(RegExp(r'\D'), '').length < 8)
+                    ? 'رقم موش صحيح'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+            ],
             TextFormField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'الإسم'),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'لازم' : null,
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              textDirection: TextDirection.ltr,
+              autofillHints: const [AutofillHints.email],
+              decoration: const InputDecoration(labelText: 'الإيمايل'),
+              validator: (v) => (v == null || !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim()))
+                  ? 'إيمايل موش صحيح'
+                  : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
+              controller: _pass,
+              obscureText: _hide,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: 'رقم التليفون'),
-              validator: (v) => (v == null || v.replaceAll(RegExp(r'\D'), '').length < 8)
-                  ? 'رقم موش صحيح'
-                  : null,
+              autofillHints: [_signup ? AutofillHints.newPassword : AutofillHints.password],
+              decoration: InputDecoration(
+                labelText: 'كلمة السر',
+                helperText: _signup ? 'على الأقل 6 حروف' : null,
+                helperStyle: const TextStyle(color: TC.onDarkMuted),
+                suffixIcon: IconButton(
+                  tooltip: _hide ? 'وري' : 'خبّي',
+                  icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                  onPressed: () => setState(() => _hide = !_hide),
+                ),
+              ),
+              validator: (v) => (v == null || v.length < 6) ? 'على الأقل 6 حروف' : null,
             ),
             const SizedBox(height: 24),
             FilledButton(
@@ -97,18 +215,50 @@ const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize:
                   backgroundColor: TC.yellow,
                   foregroundColor: TC.black,
                   minimumSize: const Size.fromHeight(54)),
-              onPressed: () {
-                if (!_form.currentState!.validate()) return;
-                context.read<TaxiApp>().saveLocal(
-                    {'name': _name.text.trim(), 'phone': _phone.text.trim()});
-              },
-              child: const Text('ابدا'),
+              onPressed: _busy ? null : _submit,
+              child: Text(_busy ? 'لحظة…' : (_signup ? 'اعمل الكونت' : 'ادخل')),
             ),
+            if (!_signup)
+              TextButton(
+                onPressed: _busy ? null : _forgot,
+                child: const Text('نسيت كلمة السر', style: TextStyle(color: TC.yellow)),
+              ),
           ]),
         ),
       ),
     );
   }
+}
+
+/// Récupère nom et téléphone du compte (nouveau téléphone ou nouvelle connexion).
+class _ProfileLoader extends StatefulWidget {
+  final String uid;
+  const _ProfileLoader({required this.uid});
+  @override
+  State<_ProfileLoader> createState() => _ProfileLoaderState();
+}
+
+class _ProfileLoaderState extends State<_ProfileLoader> {
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final app = context.read<TaxiApp>();
+    Map<String, String> p = const {};
+    try {
+      p = await app.repo.clientProfile(widget.uid);
+    } catch (_) {}
+    await app.saveLocal({...p, 'uid': widget.uid});
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+        backgroundColor: TC.black,
+        body: Center(child: CircularProgressIndicator(color: TC.yellow)),
+      );
 }
 
 // ---------------- Réservation ----------------
@@ -279,7 +429,11 @@ class _BookingScreenState extends State<BookingScreen> {
             tooltip: 'خروج',
             icon: const Icon(Icons.logout),
             onPressed: () async {
-              if (await confirm(context, 'تحب تخرج؟')) await app.clearLocal();
+              if (await confirm(context, 'تحب تخرج من الكونت؟')) {
+                await app.repo.signOut();
+                await app.clearLocal();
+                app.setUid('');
+              }
             },
           ),
         ],

@@ -21,6 +21,64 @@ class TaxiRepo {
     return u.uid;
   }
 
+  // ---------------- Comptes client (e-mail) ----------------
+  /// Client connecté avec un e-mail (pas un compte anonyme).
+  bool get hasEmailUser {
+    final u = FirebaseAuth.instance.currentUser;
+    return u != null && !u.isAnonymous && (u.email ?? '').isNotEmpty;
+  }
+
+  Future<String> signUpEmail({
+    required String email,
+    required String password,
+    required String name,
+    required String phone,
+  }) async {
+    final auth = FirebaseAuth.instance;
+    if (auth.currentUser?.isAnonymous == true) await auth.signOut();
+    final cred = await auth.createUserWithEmailAndPassword(email: email, password: password);
+    final u = cred.user!;
+    uid = u.uid;
+    await u.updateDisplayName(name);
+    await _c('clients').doc(u.uid).set({
+      'name': name,
+      'phone': phone,
+      'email': email,
+      'createdAtMs': _now,
+    });
+    return u.uid;
+  }
+
+  Future<String> signInEmail(String email, String password) async {
+    final auth = FirebaseAuth.instance;
+    if (auth.currentUser?.isAnonymous == true) await auth.signOut();
+    final cred = await auth.signInWithEmailAndPassword(email: email, password: password);
+    uid = cred.user!.uid;
+    return uid!;
+  }
+
+  Future<void> resetPassword(String email) =>
+      FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+
+  Future<void> signOut() async {
+    await FirebaseAuth.instance.signOut();
+    uid = null;
+  }
+
+  /// Profil du client (nom, téléphone), enregistré à l'inscription.
+  Future<Map<String, String>> clientProfile(String id) async {
+    final d = await _c('clients').doc(id).get();
+    final m = d.data() ?? const {};
+    return {
+      'name': '${m['name'] ?? FirebaseAuth.instance.currentUser?.displayName ?? ''}',
+      'phone': '${m['phone'] ?? ''}',
+      'email': '${m['email'] ?? FirebaseAuth.instance.currentUser?.email ?? ''}',
+    };
+  }
+
+  Future<void> updateClientProfile(String id, {required String name, required String phone}) =>
+      _c('clients').doc(id).set({'name': name, 'phone': phone}, SetOptions(merge: true));
+
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
   // ---------------- Réglages ----------------

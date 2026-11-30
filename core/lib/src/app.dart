@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -12,7 +13,7 @@ import 'theme.dart';
 /// Données partagées par les écrans d'une application.
 class TaxiApp extends ChangeNotifier {
   final TaxiRepo repo;
-  final String uid;
+  String uid;
   TaxiSettings settings = TaxiConfig.defaults;
   Map<String, String> local = {};
   final String _prefsKey;
@@ -40,6 +41,12 @@ class TaxiApp extends ChangeNotifier {
     await prefs.setString(_prefsKey, jsonEncode(local));
   }
 
+  /// Après connexion / déconnexion d'un compte client.
+  void setUid(String id) {
+    uid = id;
+    notifyListeners();
+  }
+
   Future<void> clearLocal() async {
     local = {};
     notifyListeners();
@@ -53,6 +60,7 @@ Future<void> runTaxiApp({
   required String title,
   required String prefsKey,
   required Widget home,
+  bool anonymous = true,
 }) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? error;
@@ -64,7 +72,13 @@ Future<void> runTaxiApp({
     }
     await Firebase.initializeApp(options: TaxiFirebase.options);
     repo = TaxiRepo();
-    uid = await repo.signIn().timeout(const Duration(seconds: 20));
+    if (anonymous) {
+      uid = await repo.signIn().timeout(const Duration(seconds: 20));
+    } else {
+      // Application client : connexion par e-mail, faite dans l'application.
+      uid = repo.hasEmailUser ? (FirebaseAuth.instance.currentUser!.uid) : '';
+      repo.uid = uid.isEmpty ? null : uid;
+    }
   } catch (e) {
     error = e.toString();
   }
