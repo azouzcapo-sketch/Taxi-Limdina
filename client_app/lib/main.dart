@@ -25,7 +25,7 @@ class ClientRoot extends StatelessWidget {
       builder: (context, cs) {
         if (cs.hasData || cs.connectionState == ConnectionState.active) {
           final me = cs.data;
-          if (me == null || me.blocked) return _Blocked(deleted: me == null);
+          if (me == null || me.blocked) return _Blocked(deleted: me == null || me.deleted);
         }
         return _ClientRides(app: app);
       },
@@ -335,6 +335,7 @@ class _ProfileLoaderState extends State<_ProfileLoader> {
     final app = context.read<TaxiApp>();
     Map<String, String> p = const {};
     try {
+      await app.repo.ensureClientProfile(widget.uid);
       p = await app.repo.clientProfile(widget.uid);
     } catch (_) {}
     await app.saveLocal({...p, 'uid': widget.uid});

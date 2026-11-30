@@ -17,6 +17,7 @@ service cloud.firestore {
       return signedIn()
         && exists(/databases/$(database)/documents/le_clients/$(request.auth.uid))
         && get(/databases/$(database)/documents/le_clients/$(request.auth.uid)).data.get('blocked', false) == false;
+      // (un client supprimé est aussi bloqué)
     }
     function secretExists() {
       return exists(/databases/$(database)/documents/le_secret/admin);
@@ -49,7 +50,8 @@ service cloud.firestore {
     match /le_clients/{uid} {
       allow read: if signedIn() && (me() == uid || isAdmin() || isDriver());
       allow create: if signedIn() && me() == uid
-        && request.resource.data.get('blocked', false) == false;
+        && request.resource.data.get('blocked', false) == false
+        && request.resource.data.get('deleted', false) == false;
       allow update: if isAdmin()
         || (signedIn() && me() == uid && onlyChanges(['name', 'phone']));
       allow delete: if isAdmin();

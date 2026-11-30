@@ -142,7 +142,7 @@ class TaxiRepo {
       (d) => d.data() == null ? null : Driver.fromMap(d.id, d.data()!));
 
   Stream<List<Client>> watchClients() => _c('clients').snapshots().map((q) =>
-      q.docs.map((d) => Client.fromMap(d.id, d.data())).toList()
+      q.docs.map((d) => Client.fromMap(d.id, d.data())).where((c) => !c.deleted).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
 
   /// null = compte supprimé par l'admin.
@@ -154,7 +154,23 @@ class TaxiRepo {
 
   /// Supprime le profil : le client ne peut plus utiliser l'application.
   /// (Son e-mail reste dans Firebase Authentication tant qu'on ne l'y supprime pas.)
-  Future<void> deleteClient(String id) => _c('clients').doc(id).delete();
+  /// Le profil est marqué supprimé (et bloqué) pour que le compte e-mail
+  /// ne puisse pas revenir en se reconnectant.
+  Future<void> deleteClient(String id) =>
+      _c('clients').doc(id).update({'deleted': true, 'blocked': true});
+
+  /// Crée le profil s'il manque (compte e-mail créé avant cette version).
+  Future<void> ensureClientProfile(String id) async {
+    final ref = _c('clients').doc(id);
+    if ((await ref.get()).exists) return;
+    final u = FirebaseAuth.instance.currentUser;
+    await ref.set({
+      'name': u?.displayName ?? '',
+      'phone': '',
+      'email': u?.email ?? '',
+      'createdAtMs': _now,
+    });
+  }
 
   Future<void> deleteDriver(String id) => _c('drivers').doc(id).delete();
 
