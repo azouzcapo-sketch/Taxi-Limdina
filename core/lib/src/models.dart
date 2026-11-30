@@ -94,6 +94,8 @@ class Driver {
   final bool online;
   final GeoPoint2? position;
   final DateTime? seenAt;
+  final double ratingSum;
+  final int ratingCount;
   const Driver({
     required this.id,
     required this.name,
@@ -104,7 +106,13 @@ class Driver {
     this.online = false,
     this.position,
     this.seenAt,
+    this.ratingSum = 0,
+    this.ratingCount = 0,
   });
+
+  double? get rating => ratingCount == 0 ? null : ratingSum / ratingCount;
+  String get ratingLabel =>
+      rating == null ? 'جديد' : '★ ${rating!.toStringAsFixed(1)} ($ratingCount)';
 
   static Driver fromMap(String id, Map<String, dynamic> m) => Driver(
         id: id,
@@ -119,6 +127,8 @@ class Driver {
         seenAt: (m['seenAt'] as num?) == null
             ? null
             : DateTime.fromMillisecondsSinceEpoch((m['seenAt'] as num).toInt()),
+        ratingSum: (m['ratingSum'] as num?)?.toDouble() ?? 0,
+        ratingCount: (m['ratingCount'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -168,6 +178,11 @@ class Ride {
   final DateTime createdAt;
   /// Commission enregistrée à la fin de la course (null = anciennes courses).
   final double? commissionPercent;
+  final int? rating;
+  final String? ratingComment;
+  final String? cancelReason;
+  final double? driverRating;
+  final DateTime? completedAt;
 
   const Ride({
     required this.id,
@@ -188,6 +203,11 @@ class Ride {
     this.driverPlate,
     this.driverPos,
     this.commissionPercent,
+    this.rating,
+    this.ratingComment,
+    this.cancelReason,
+    this.driverRating,
+    this.completedAt,
   });
 
   String get shortId =>
@@ -228,5 +248,12 @@ class Ride {
         createdAt: DateTime.fromMillisecondsSinceEpoch(
             (m['createdAtMs'] as num?)?.toInt() ?? 0),
         commissionPercent: (m['commissionPercent'] as num?)?.toDouble(),
+        rating: (m['rating'] as num?)?.toInt(),
+        ratingComment: m['ratingComment'] as String?,
+        cancelReason: m['cancelReason'] as String?,
+        driverRating: (m['driverRating'] as num?)?.toDouble(),
+        completedAt: (m['completedAtMs'] as num?) == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch((m['completedAtMs'] as num).toInt()),
       );
 }

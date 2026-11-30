@@ -85,8 +85,38 @@ class TaxiRepo {
   Stream<TaxiSettings> watchSettings() => _c('config').doc('settings').snapshots().map(
       (d) => TaxiSettings.fromMap(d.data(), TaxiConfig.defaults));
 
-  Future<void> saveSettings(TaxiSettings s) =>
-      _c('config').doc('settings').set(s.toMap());
+  /// Le code admin est rangé à part (tl_secret), jamais lisible par les clients.
+  Future<void> saveSettings(TaxiSettings s) async {
+    final b = _db.batch();
+    b.set(_c('config').doc('settings'), s.toMap()..remove('adminPin'));
+    b.set(_c('secret').doc('admin'), {'pin': s.adminPin});
+    await b.commit();
+  }
+
+  Future<String> currentAdminPin() async {
+    final d = await _c('secret').doc('admin').get();
+    return '${d.data()?['pin'] ?? TaxiConfig.defaults.adminPin}';
+  }
+
+  /// Connexion admin : les règles Firestore vérifient le code.
+  /// Renvoie false si le code est faux.
+  Future<bool> adminLogin(String pin, {String? legacyPin}) async {
+    // Tant que les règles de sécurité ne sont pas publiées, on vérifie ici.
+    try {
+      final d = await _c('secret').doc('admin').get();
+      final expected = '${d.data()?['pin'] ?? legacyPin ?? TaxiConfig.defaults.adminPin}';
+      if (pin != expected) return false;
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+    }
+    try {
+      await _c('admins').doc(uid).set({'pin': pin, 'atMs': _now});
+      return true;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') return false;
+      rethrow;
+    }
+  }
 
   // ---------------- Chauffeurs ----------------
   Future<void> registerDriver({
@@ -181,7 +211,9 @@ class TaxiRepo {
       .limit(50)
       .snapshots()
       .map((q) => _sorted(q)
-          .where((r) => DateTime.now().difference(r.createdAt).inMinutes < 30)
+          .where((r) =>
+              DateTime.now().difference(r.createdAt) <
+              TaxiConfig.requestTimeout + const Duration(minutes: 1))
           .toList());
 
   Stream<List<Ride>> watchAllRides() => _c('rides')
@@ -202,6 +234,7 @@ class TaxiRepo {
           'driverName': d.name,
           'driverPhone': d.phone,
           'driverPlate': d.plate,
+          if (d.rating != null) 'driverRating': double.parse(d.rating!.toStringAsFixed(1)),
           if (pos != null) 'driverPos': pos.toMap(),
           'acceptedAtMs': _now,
         });
@@ -215,6 +248,29 @@ class TaxiRepo {
         'completedAtMs': _now,
         'commissionPercent': commissionPercent,
       });
+
+  Future<void> cancelRide(String rideId, String reason) =>
+      _c('rides').doc(rideId).update({
+        'status': RideStatus.cancelled.name,
+        'cancelledAtMs': _now,
+        'cancelReason': reason,
+      });
+
+  /// Note du client (1 à 5) : enregistrée sur la course et ajoutée au chauffeur.
+  Future<void> rateRide(Ride r, int stars, String comment) async {
+    final b = _db.batch();
+    b.update(_c('rides').doc(r.id), {
+      'rating': stars,
+      if (comment.isNotEmpty) 'ratingComment': comment,
+    });
+    if (r.driverId != null) {
+      b.update(_c('drivers').doc(r.driverId), {
+        'ratingSum': FieldValue.increment(stars),
+        'ratingCount': FieldValue.increment(1),
+      });
+    }
+    await b.commit();
+  }
 
   Future<void> setRideStatus(String rideId, RideStatus s) => _c('rides')
       .doc(rideId)

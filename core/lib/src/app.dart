@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'config.dart';
 import 'models.dart';
+import 'notify.dart';
 import 'repo.dart';
 import 'theme.dart';
 
@@ -88,6 +89,7 @@ Future<void> runTaxiApp({
   }
   final app = TaxiApp(repo, uid, prefsKey);
   await app.start();
+  await Notifier.init();
   runApp(ChangeNotifierProvider.value(
     value: app,
     child: MaterialApp(

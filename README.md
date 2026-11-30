@@ -23,6 +23,18 @@ Projet Firebase propre à Taxi Limdina. Remplir `TaxiFirebase` dans `core/lib/sr
 avec les valeurs de `google-services.json`, activer **Authentication → Anonyme** et créer **Firestore**.
 Règles minimales : lecture / écriture pour les utilisateurs connectés.
 
+## Sécurité Firestore
+
+`firestore.rules` : chaque rôle ne lit et ne modifie que ce qui le concerne
+(client : ses courses ; chauffeur validé : demandes libres et ses courses ; admin : tout).
+Le code admin est dans `tl_secret/admin`, illisible par les applications client et chauffeur.
+Avant de publier les règles : ouvrir l'app Admin v1.1.0 → الأسوام → سجّل (crée `tl_secret/admin`).
+
+## Notifications
+
+Notifications locales (application ouverte ou en arrière-plan). Pour alerter application
+fermée : Firebase Cloud Messaging + Cloud Functions (offre Blaze).
+
 ## À faire avant de publier
 
 - Changer le code Admin (`0000`) depuis l'app Admin → الأسوام.

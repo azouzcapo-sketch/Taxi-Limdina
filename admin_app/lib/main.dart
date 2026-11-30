@@ -55,18 +55,29 @@ const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize:
                 backgroundColor: TC.yellow,
                 foregroundColor: TC.black,
                 minimumSize: const Size.fromHeight(54)),
-            onPressed: () => _check(app),
-            child: const Text('ادخل'),
+            onPressed: _busy ? null : () => _check(app),
+            child: Text(_busy ? 'لحظة…' : 'ادخل'),
           ),
         ]),
       ),
     );
   }
 
-  void _check(TaxiApp app) => setState(() {
-        _ok = _pin.text.trim() == app.settings.adminPin;
-        _error = _ok ? null : 'الكود غالط';
-      });
+  bool _busy = false;
+
+  Future<void> _check(TaxiApp app) async {
+    setState(() => _busy = true);
+    bool ok = false;
+    try {
+      ok = await app.repo.adminLogin(_pin.text.trim(), legacyPin: app.settings.adminPin);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _ok = ok;
+      _error = ok ? null : 'الكود غالط';
+    });
+  }
 }
 
 class AdminHome extends StatefulWidget {
@@ -288,6 +299,17 @@ class _RidesState extends State<_Rides> {
                       Text('لـ: ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} كم · ${money(r.price)}',
                           style: const TextStyle(fontSize: 13)),
                       PhoneLine(phone: r.clientPhone, label: 'تليفون الحريف'),
+                      if (r.rating != null)
+                        Text('التقييم: ${'★' * r.rating!}${r.ratingComment == null ? '' : ' · ${r.ratingComment}'}',
+                            style: const TextStyle(fontSize: 13, color: TC.yellowDark)),
+                      if (r.cancelReason != null)
+                        Text(switch (r.cancelReason) {
+                              'timeout' => 'تلغات: حتى شوفور ما قبلها',
+                              'client' => 'لغاها الحريف',
+                              'driver' => 'لغاها الشوفور',
+                              _ => 'لغاها الـAdmin',
+                            },
+                            style: const TextStyle(fontSize: 12, color: TC.red)),
                       Text('الشوفور: ${r.driverName ?? 'مازال'}',
                           style: const TextStyle(fontSize: 13, color: TC.muted)),
                       if (r.driverPhone != null)
@@ -306,7 +328,7 @@ class _RidesState extends State<_Rides> {
                             style: TextButton.styleFrom(foregroundColor: TC.red),
                             onPressed: () async {
                               if (await confirm(context, 'تلغي الكورسة هاذي؟', yes: 'ألغي')) {
-                                await app.repo.setRideStatus(r.id, RideStatus.cancelled);
+                                await app.repo.cancelRide(r.id, 'admin');
                               }
                             },
                             child: const Text('ألغي'),
@@ -549,6 +571,8 @@ class _DriversState extends State<_Drivers> {
               _DriverChip(d),
             ]),
             Text('موتو: ${d.plate} · ${d.moto}', style: const TextStyle(fontSize: 13)),
+            Text(d.ratingLabel,
+                style: const TextStyle(fontSize: 13, color: TC.yellowDark, fontWeight: FontWeight.w700)),
             PhoneLine(phone: d.phone),
             if (d.status == DriverStatus.approved) ...[
               const Divider(height: 18),
@@ -668,8 +692,16 @@ class _SettingsState extends State<_Settings> {
   late final _km = TextEditingController(text: s.perKm.toStringAsFixed(3));
   late final _min = TextEditingController(text: s.minFare.toStringAsFixed(3));
   late final _com = TextEditingController(text: s.commissionPercent.toStringAsFixed(0));
-  late final _pin = TextEditingController(text: s.adminPin);
+  late final _pin = TextEditingController();
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<TaxiApp>().repo.currentAdminPin().then((p) {
+      if (mounted) _pin.text = p;
+    }).catchError((_) {});
+  }
 
   @override
   void dispose() {

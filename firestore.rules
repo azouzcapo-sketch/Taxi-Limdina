@@ -1,0 +1,107 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Qui est qui ----------
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/tl_admins/$(request.auth.uid));
+    }
+    function isDriver() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/tl_drivers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/tl_drivers/$(request.auth.uid)).data.status == 'approved';
+    }
+    function isClient() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/tl_clients/$(request.auth.uid))
+        && get(/databases/$(database)/documents/tl_clients/$(request.auth.uid)).data.get('blocked', false) == false;
+    }
+    function secretExists() {
+      return exists(/databases/$(database)/documents/tl_secret/admin);
+    }
+    function secretPin() {
+      return get(/databases/$(database)/documents/tl_secret/admin).data.pin;
+    }
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // ---------- Admin ----------
+    // Devenir admin : le code doit correspondre à tl_secret/admin (0000 tant qu'il n'existe pas).
+    match /tl_admins/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && ((secretExists() && request.resource.data.pin == secretPin())
+            || (!secretExists() && request.resource.data.pin == '0000'));
+      allow delete: if isAdmin();
+    }
+    match /tl_secret/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /tl_config/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ---------- Clients ----------
+    match /tl_clients/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin() || isDriver());
+      allow create: if signedIn() && me() == uid
+        && request.resource.data.get('blocked', false) == false;
+      allow update: if isAdmin()
+        || (signedIn() && me() == uid && onlyChanges(['name', 'phone']));
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Chauffeurs ----------
+    match /tl_drivers/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && me() == uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.online == false;
+      allow update: if isAdmin()
+        // Le chauffeur modifie ses infos, sa position, en ligne / hors ligne (pas son statut).
+        || (signedIn() && me() == uid
+            && onlyChanges(['name', 'phone', 'plate', 'moto', 'online', 'position', 'seenAt']))
+        // Un client ajoute sa note (une étoile de 1 à 5 à la fois).
+        || (isClient() && onlyChanges(['ratingSum', 'ratingCount'])
+            && request.resource.data.ratingCount == resource.data.get('ratingCount', 0) + 1);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Courses ----------
+    match /tl_rides/{id} {
+      allow read: if signedIn() && (
+        resource.data.clientId == me() || isDriver() || isAdmin());
+
+      allow create: if isClient()
+        && request.resource.data.clientId == me()
+        && request.resource.data.status == 'requested'
+        && request.resource.data.price is number;
+
+      allow update: if isAdmin()
+        // Client : annuler avant le départ, ou noter une course terminée.
+        || (resource.data.clientId == me() && (
+              (resource.data.status in ['requested', 'accepted']
+                && request.resource.data.status == 'cancelled'
+                && onlyChanges(['status', 'cancelledAtMs', 'cancelReason']))
+              || (resource.data.status == 'completed'
+                && onlyChanges(['rating', 'ratingComment'])
+                && request.resource.data.rating is int
+                && request.resource.data.rating >= 1 && request.resource.data.rating <= 5)))
+        // Chauffeur : accepter une demande libre.
+        || (isDriver() && resource.data.status == 'requested'
+            && request.resource.data.status == 'accepted'
+            && request.resource.data.driverId == me())
+        // Chauffeur : faire avancer sa propre course, envoyer sa position.
+        || (isDriver() && resource.data.driverId == me()
+            && request.resource.data.driverId == me()
+            && onlyChanges(['status', 'driverPos', 'arrivedAtMs', 'startedAtMs',
+                            'completedAtMs', 'cancelledAtMs', 'cancelReason',
+                            'commissionPercent']));
+      allow delete: if isAdmin();
+    }
+  }
+}

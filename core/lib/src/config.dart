@@ -3,7 +3,7 @@ import 'models.dart';
 
 class TaxiConfig {
   static const appName = 'Taxi Limdina';
-  static const version = 'v1.0.7';
+  static const version = 'v1.1.0';
 
   /// Tarifs de départ. L'Admin les change ensuite depuis son application.
   static const defaults = TaxiSettings(
@@ -17,6 +17,9 @@ class TaxiConfig {
   /// Ville par défaut si le GPS ne répond pas (Tunis). [À CHANGER]
   static const defaultLat = 36.8065;
   static const defaultLng = 10.1815;
+
+  /// Une demande sans chauffeur est annulée après ce délai.
+  static const requestTimeout = Duration(minutes: 5);
 
   /// Préfixe des collections Firestore.
   static const prefix = 'tl_';

@@ -21,3 +21,4 @@ dependencies:
   flutter_map: any
   latlong2: any
   geolocator: any
+  flutter_local_notifications: ^17.2.4

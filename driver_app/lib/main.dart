@@ -207,16 +207,34 @@ class _DriverHomeState extends State<DriverHome> {
   String? _activeRideId;
   late final TaxiApp app = context.read<TaxiApp>();
 
+  StreamSubscription<List<Ride>>? _alerts;
+  Set<String>? _seen;
+
   @override
   void initState() {
     super.initState();
     _tick();
     _timer = Timer.periodic(const Duration(seconds: 20), (_) => _tick());
+    // Alerte (son + notification) à chaque nouvelle demande quand en ligne.
+    _alerts = app.repo.watchOpenRides().listen((rides) {
+      final ids = rides.map((r) => r.id).toSet();
+      final seen = _seen;
+      _seen = {...?seen, ...ids};
+      if (seen == null || !widget.driver.online || _activeRideId != null) return;
+      for (final r in rides) {
+        if (!seen.contains(r.id)) {
+          Notifier.show('كورسة جديدة · ${money(r.price)}',
+              '${r.pickupLabel.isEmpty ? 'حريف' : r.pickupLabel} ← ${r.destLabel.isEmpty ? '' : r.destLabel} (${r.distanceKm} كم)');
+          break;
+        }
+      }
+    }, onError: (_) {});
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _alerts?.cancel();
     super.dispose();
   }
 
@@ -265,7 +283,10 @@ class _DriverHomeState extends State<DriverHome> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(d.name),
+            title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(d.name),
+              Text(d.ratingLabel, style: const TextStyle(fontSize: 12, color: TC.yellow)),
+            ]),
             actions: [
               IconButton(
                 tooltip: 'المعلومات متاعي',
@@ -507,7 +528,7 @@ class DriverRideScreen extends StatelessWidget {
                 onPressed: () async {
                   if (await confirm(context, 'تلغي الكورسة؟',
                       body: 'الحريف باش يتعلم إنك لغيتها.', yes: 'إيه، ألغي')) {
-                    await app.repo.setRideStatus(r.id, RideStatus.cancelled);
+                    await app.repo.cancelRide(r.id, 'driver');
                   }
                 },
                 child: const Text('ألغي الكورسة'),

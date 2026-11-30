@@ -34,10 +34,19 @@ jobs:
         run: |
           f=android/app/build.gradle.kts; [ -f "$f" ] || f=android/app/build.gradle
           sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 23/' "$f"
+          # Notifications : desugaring Java requis par flutter_local_notifications.
+          if [ "${f##*.}" = "kts" ]; then
+            sed -i 's/compileOptions {/compileOptions {\n        isCoreLibraryDesugaringEnabled = true/' "$f"
+            printf '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> "$f"
+          else
+            sed -i 's/compileOptions {/compileOptions {\n        coreLibraryDesugaringEnabled true/' "$f"
+            printf "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n" >> "$f"
+          fi
+          grep -n "esugar" "$f"
           r=android/build.gradle.kts; [ -f "$r" ] || r=android/build.gradle
           printf '\nsubprojects {\n    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }\n}\n' >> "$r"
           m=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <application#' "$m"
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.VIBRATE"/>\n    <application#' "$m"
           sed -i -E 's#android:label="[^"]*"#android:label="${{ matrix.label }}"#' "$m"
           grep -n "label\|permission" "$m"
       - run: flutter pub get
@@ -54,5 +63,5 @@ jobs:
           while IFS= read -r line; do echo "::error::${line:0:400}"; done < errors.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: taxi-limdina-${{ matrix.app }}-v1.0.7
+          name: taxi-limdina-${{ matrix.app }}-v1.1.0
           path: ${{ matrix.app }}_app/build/app/outputs/flutter-apk/app-release.apk

@@ -89,7 +89,36 @@ class _ClientRides extends StatelessWidget {
           }
         }
         if (active != null) return RideScreen(ride: active);
-        return BookingScreen(history: rides);
+        // Dernière course terminée pas encore notée (moins de 24 h).
+        for (final r in rides) {
+          if (r.status != RideStatus.completed) continue;
+          final when = r.completedAt ?? r.createdAt;
+          if (r.rating == null &&
+              r.driverId != null &&
+              DateTime.now().difference(when).inHours < 24 &&
+              app.local['rated_${r.id}'] == null) {
+            return RateScreen(ride: r);
+          }
+          break;
+        }
+        String? notice;
+        if (rides.isNotEmpty) {
+          final last = rides.first;
+          if (last.status == RideStatus.cancelled &&
+              DateTime.now().difference(last.createdAt).inMinutes < 10 &&
+              app.local['seen_${last.id}'] == null) {
+            notice = last.cancelReason == 'timeout'
+                ? 'ما لقيناش شوفور فاضي توا. عاود اطلب بعد شوية.'
+                : (last.cancelReason == 'driver' || last.cancelReason == 'admin'
+                    ? 'الكورسة تلغات. تنجم تعاود تطلب.'
+                    : null);
+            if (notice != null) {
+              final id = last.id;
+              Future.microtask(() => app.saveLocal({'seen_$id': '1'}));
+            }
+          }
+        }
+        return BookingScreen(history: rides, notice: notice);
       },
     );
   }
@@ -322,7 +351,8 @@ class _ProfileLoaderState extends State<_ProfileLoader> {
 
 class BookingScreen extends StatefulWidget {
   final List<Ride> history;
-  const BookingScreen({super.key, required this.history});
+  final String? notice;
+  const BookingScreen({super.key, required this.history, this.notice});
   @override
   State<BookingScreen> createState() => _BookingScreenState();
 }
@@ -346,6 +376,15 @@ class _BookingScreenState extends State<BookingScreen> {
   void initState() {
     super.initState();
     _locate();
+    final n = widget.notice;
+    if (n != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(n), duration: const Duration(seconds: 6)));
+        }
+      });
+    }
   }
 
   @override
@@ -663,12 +702,58 @@ class _BookingScreenState extends State<BookingScreen> {
 
 // ---------------- Course en cours ----------------
 
-class RideScreen extends StatelessWidget {
+class RideScreen extends StatefulWidget {
   final Ride ride;
   const RideScreen({super.key, required this.ride});
+  @override
+  State<RideScreen> createState() => _RideScreenState();
+}
+
+class _RideScreenState extends State<RideScreen> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _checkTimeout());
+    _checkTimeout();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  /// Personne n'a accepté à temps : on annule la demande.
+  void _checkTimeout() {
+    final r = widget.ride;
+    if (r.status == RideStatus.requested &&
+        DateTime.now().difference(r.createdAt) > TaxiConfig.requestTimeout) {
+      _timer?.cancel();
+      context.read<TaxiApp>().repo.cancelRide(r.id, 'timeout');
+    }
+  }
+
+  @override
+  void didUpdateWidget(RideScreen old) {
+    super.didUpdateWidget(old);
+    final r = widget.ride;
+    if (old.ride.id == r.id && old.ride.status != r.status) {
+      switch (r.status) {
+        case RideStatus.accepted:
+          Notifier.show('الشوفور جاي ليك 🏍️', '${r.driverName ?? ''} قبل الكورسة متاعك.');
+        case RideStatus.arrived:
+          Notifier.show('الشوفور وصل', '${r.driverName ?? ''} يستنّى فيك.');
+        default:
+          break;
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final ride = widget.ride;
     final app = context.read<TaxiApp>();
     final r = ride;
     final canCancel = r.status == RideStatus.requested || r.status == RideStatus.accepted;
@@ -711,6 +796,8 @@ class RideScreen extends StatelessWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(r.driverName!, style: const TextStyle(fontWeight: FontWeight.w800)),
                       PhoneLine(phone: r.driverPhone ?? ''),
+                      Text(r.driverRating == null ? 'شوفور جديد' : '★ ${r.driverRating}',
+                          style: const TextStyle(color: TC.yellowDark, fontWeight: FontWeight.w700)),
                       Text('موتو: ${r.driverPlate ?? ''}',
                           textDirection: TextDirection.rtl,
                           style: const TextStyle(color: TC.muted, fontSize: 13)),
@@ -733,7 +820,7 @@ class RideScreen extends StatelessWidget {
                 style: OutlinedButton.styleFrom(foregroundColor: TC.red),
                 onPressed: () async {
                   if (await confirm(context, 'تلغي الكورسة؟', yes: 'إيه، ألغي')) {
-                    await app.repo.setRideStatus(r.id, RideStatus.cancelled);
+                    await app.repo.cancelRide(r.id, 'client');
                   }
                 },
                 child: const Text('ألغي'),
@@ -773,6 +860,84 @@ class HistoryScreen extends StatelessWidget {
                   ]),
                 ),
             ]),
+    );
+  }
+}
+
+// ---------------- Note de la course ----------------
+
+class RateScreen extends StatefulWidget {
+  final Ride ride;
+  const RateScreen({super.key, required this.ride});
+  @override
+  State<RateScreen> createState() => _RateScreenState();
+}
+
+class _RateScreenState extends State<RateScreen> {
+  int _stars = 0;
+  final _comment = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final app = context.read<TaxiApp>();
+    setState(() => _busy = true);
+    try {
+      await app.repo.rateRide(widget.ride, _stars, _comment.text.trim());
+    } catch (_) {}
+    await app.saveLocal({'rated_${widget.ride.id}': '$_stars'});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.ride;
+    final app = context.read<TaxiApp>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('وصلت بالسلامة 🎉')),
+      body: ListView(padding: const EdgeInsets.all(24), children: [
+        Text('خلّص ${money(r.price)} للشوفور', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 24),
+        Text('كيفاش كانت الكورسة مع ${r.driverName ?? 'الشوفور'}؟',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 12),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var i = 1; i <= 5; i++)
+              IconButton(
+                iconSize: 44,
+                tooltip: '$i',
+                onPressed: () => setState(() => _stars = i),
+                icon: Icon(i <= _stars ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: TC.yellow),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _comment,
+          maxLines: 3,
+          decoration: const InputDecoration(hintText: 'كلمة للشوفور ولا لينا (اختياري)'),
+        ),
+        const SizedBox(height: 20),
+        FilledButton(
+          style: FilledButton.styleFrom(
+              backgroundColor: TC.yellow,
+              foregroundColor: TC.black,
+              minimumSize: const Size.fromHeight(54)),
+          onPressed: (_stars == 0 || _busy) ? null : _send,
+          child: Text(_busy ? 'لحظة…' : 'ابعث'),
+        ),
+        TextButton(
+          onPressed: _busy ? null : () => app.saveLocal({'rated_${r.id}': 'skip'}),
+          child: const Text('موش توا'),
+        ),
+      ]),
     );
   }
 }
