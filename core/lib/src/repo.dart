@@ -195,6 +195,14 @@ class TaxiRepo {
         return true;
       });
 
+  /// Fin de course : on garde la commission du moment pour les comptes.
+  Future<void> completeRide(String rideId, double commissionPercent) =>
+      _c('rides').doc(rideId).update({
+        'status': RideStatus.completed.name,
+        'completedAtMs': _now,
+        'commissionPercent': commissionPercent,
+      });
+
   Future<void> setRideStatus(String rideId, RideStatus s) => _c('rides')
       .doc(rideId)
       .update({'status': s.name, '${s.name}AtMs': _now});

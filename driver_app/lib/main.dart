@@ -496,7 +496,9 @@ class DriverRideScreen extends StatelessWidget {
                 style: FilledButton.styleFrom(
                     backgroundColor: nextStatus == RideStatus.completed ? TC.green : TC.black,
                     minimumSize: const Size.fromHeight(54)),
-                onPressed: () => app.repo.setRideStatus(r.id, nextStatus),
+                onPressed: () => nextStatus == RideStatus.completed
+                    ? app.repo.completeRide(r.id, app.settings.commissionPercent)
+                    : app.repo.setRideStatus(r.id, nextStatus),
                 child: Text(next),
               ),
             if (r.status != RideStatus.started)

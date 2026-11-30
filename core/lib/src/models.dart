@@ -163,6 +163,8 @@ class Ride {
   final String? driverPlate;
   final GeoPoint2? driverPos;
   final DateTime createdAt;
+  /// Commission enregistrée à la fin de la course (null = anciennes courses).
+  final double? commissionPercent;
 
   const Ride({
     required this.id,
@@ -182,6 +184,7 @@ class Ride {
     this.driverPhone,
     this.driverPlate,
     this.driverPos,
+    this.commissionPercent,
   });
 
   String get shortId =>
@@ -221,5 +224,6 @@ class Ride {
         driverPos: GeoPoint2.fromMap(m['driverPos']),
         createdAt: DateTime.fromMillisecondsSinceEpoch(
             (m['createdAtMs'] as num?)?.toInt() ?? 0),
+        commissionPercent: (m['commissionPercent'] as num?)?.toDouble(),
       );
 }

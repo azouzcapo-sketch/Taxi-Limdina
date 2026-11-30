@@ -99,7 +99,7 @@ class _AdminHomeState extends State<AdminHome> {
               _Stats(rides: rides, drivers: drivers),
               _Rides(rides: rides),
               _Clients(clients: clients, rides: rides),
-              _Drivers(drivers: drivers),
+              _Drivers(drivers: drivers, rides: rides),
               const _Settings(),
             ]),
             bottomNavigationBar: NavigationBar(
@@ -398,19 +398,98 @@ class _ClientsState extends State<_Clients> {
 
 // ---------------- Chauffeurs ----------------
 
-class _Drivers extends StatelessWidget {
+enum _Period { today, week, month, all }
+
+extension on _Period {
+  String get label => switch (this) {
+        _Period.today => 'اليوم',
+        _Period.week => 'هالجمعة',
+        _Period.month => 'هالشهر',
+        _Period.all => 'الكل',
+      };
+  bool contains(DateTime d) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return switch (this) {
+      _Period.today => !d.isBefore(today),
+      _Period.week => !d.isBefore(today.subtract(Duration(days: today.weekday - 1))),
+      _Period.month => !d.isBefore(DateTime(now.year, now.month)),
+      _Period.all => true,
+    };
+  }
+}
+
+/// Comptes d'un chauffeur sur une période.
+class _Money {
+  int rides = 0;
+  double collected = 0; // ce que les clients ont payé
+  double driver = 0; // la part du chauffeur
+  double commission = 0; // ta part
+  void add(Ride r, double currentPercent) {
+    final pct = r.commissionPercent ?? currentPercent;
+    rides++;
+    collected += r.price;
+    commission += r.price * pct / 100;
+    driver += r.price * (1 - pct / 100);
+  }
+}
+
+class _Drivers extends StatefulWidget {
   final List<Driver> drivers;
-  const _Drivers({required this.drivers});
+  final List<Ride> rides;
+  const _Drivers({required this.drivers, required this.rides});
+  @override
+  State<_Drivers> createState() => _DriversState();
+}
+
+class _DriversState extends State<_Drivers> {
+  _Period _period = _Period.today;
 
   @override
   Widget build(BuildContext context) {
-    final app = context.read<TaxiApp>();
-    if (drivers.isEmpty) {
+    final app = context.watch<TaxiApp>();
+    final pct = app.settings.commissionPercent;
+    if (widget.drivers.isEmpty) {
       return const EmptyState(
           icon: Icons.sports_motorsports_outlined,
           text: 'مازال حتى شوفور ما تسجّل. خلّيهم يسطّبو Taxi Limdina Chauffeur.');
     }
+    final per = <String, _Money>{};
+    final total = _Money();
+    for (final r in widget.rides) {
+      if (r.status != RideStatus.completed || r.driverId == null) continue;
+      if (!_period.contains(r.createdAt)) continue;
+      per.putIfAbsent(r.driverId!, () => _Money()).add(r, pct);
+      total.add(r, pct);
+    }
+    final drivers = [...widget.drivers]
+      ..sort((a, b) {
+        final s = a.status.index.compareTo(b.status.index);
+        if (s != 0) return s;
+        return (per[b.id]?.collected ?? 0).compareTo(per[a.id]?.collected ?? 0);
+      });
+
     return ListView(padding: const EdgeInsets.all(16), children: [
+      Wrap(spacing: 8, children: [
+        for (final p in _Period.values)
+          ChoiceChip(
+            label: Text(p.label),
+            selected: _period == p,
+            onSelected: (_) => setState(() => _period = p),
+          ),
+      ]),
+      const SizedBox(height: 10),
+      Container(
+        padding: const EdgeInsets.all(14),
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(color: TC.black, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('الشوافر الكل · ${_period.label} · ${total.rides} كورسة',
+              style: const TextStyle(color: TC.onDarkMuted, fontSize: 13)),
+          const SizedBox(height: 8),
+          _MoneyRow(m: total, dark: true),
+        ]),
+      ),
       for (final d in drivers)
         Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -423,6 +502,22 @@ class _Drivers extends StatelessWidget {
             ]),
             Text('موتو: ${d.plate} · ${d.moto}', style: const TextStyle(fontSize: 13)),
             PhoneLine(phone: d.phone),
+            if (d.status == DriverStatus.approved) ...[
+              const Divider(height: 18),
+              Text('${_period.label}: ${per[d.id]?.rides ?? 0} كورسة',
+                  style: const TextStyle(fontSize: 13, color: TC.muted)),
+              const SizedBox(height: 6),
+              _MoneyRow(m: per[d.id] ?? _Money()),
+              if ((per[d.id]?.commission ?? 0) > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'الكاش عند الشوفور: لازم يرجّعلك ${money(per[d.id]!.commission)}',
+                    style: const TextStyle(
+                        fontSize: 13, color: TC.yellowDark, fontWeight: FontWeight.w700),
+                  ),
+                ),
+            ],
             const SizedBox(height: 8),
             Row(children: [
               CallButton(phone: d.phone, tooltip: 'كلّم الشوفور'),
@@ -449,6 +544,31 @@ class _Drivers extends StatelessWidget {
             ]),
           ]),
         ),
+    ]);
+  }
+}
+
+class _MoneyRow extends StatelessWidget {
+  final _Money m;
+  final bool dark;
+  const _MoneyRow({required this.m, this.dark = false});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget cell(String label, double v, Color c) => Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label,
+                style: TextStyle(fontSize: 12, color: dark ? TC.onDarkMuted : TC.muted)),
+            FittedBox(
+              child: Text(money(v),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c)),
+            ),
+          ]),
+        );
+    return Row(children: [
+      cell('دخّل', m.collected, dark ? Colors.white : TC.text),
+      cell('حقّو', m.driver, dark ? Colors.white : TC.blue),
+      cell('ربحك', m.commission, dark ? TC.yellow : TC.green),
     ]);
   }
 }
