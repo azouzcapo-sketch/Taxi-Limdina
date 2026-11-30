@@ -653,6 +653,7 @@ class RideScreen extends StatelessWidget {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(r.driverName!, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      PhoneLine(phone: r.driverPhone ?? ''),
                       Text('موتو: ${r.driverPlate ?? ''}',
                           textDirection: TextDirection.rtl,
                           style: const TextStyle(color: TC.muted, fontSize: 13)),

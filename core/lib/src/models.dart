@@ -55,6 +55,30 @@ class TaxiSettings {
   }
 }
 
+/// Compte client (inscription par e-mail).
+class Client {
+  final String id;
+  final String name;
+  final String phone;
+  final String email;
+  final DateTime createdAt;
+  const Client({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.email,
+    required this.createdAt,
+  });
+
+  static Client fromMap(String id, Map<String, dynamic> m) => Client(
+        id: id,
+        name: '${m['name'] ?? ''}',
+        phone: '${m['phone'] ?? ''}',
+        email: '${m['email'] ?? ''}',
+        createdAt: DateTime.fromMillisecondsSinceEpoch((m['createdAtMs'] as num?)?.toInt() ?? 0),
+      );
+}
+
 enum DriverStatus { pending, approved, blocked }
 
 class Driver {

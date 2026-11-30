@@ -81,20 +81,24 @@ class _AdminHomeState extends State<AdminHome> {
   @override
   Widget build(BuildContext context) {
     final app = context.read<TaxiApp>();
-    const titles = ['الإحصائيات', 'الكورسات', 'الشوافر', 'الأسوام والإعدادات'];
+    const titles = ['الإحصائيات', 'الكورسات', 'الحرفاء', 'الشوافر', 'الأسوام والإعدادات'];
     return StreamBuilder<List<Ride>>(
       stream: app.repo.watchAllRides(),
       builder: (context, rs) => StreamBuilder<List<Driver>>(
         stream: app.repo.watchDrivers(),
-        builder: (context, ds) {
+        builder: (context, ds) => StreamBuilder<List<Client>>(
+        stream: app.repo.watchClients(),
+        builder: (context, cs) {
           final rides = rs.data ?? const <Ride>[];
           final drivers = ds.data ?? const <Driver>[];
+          final clients = cs.data ?? const <Client>[];
           final pending = drivers.where((d) => d.status == DriverStatus.pending).length;
           return Scaffold(
             appBar: AppBar(title: Text('Admin · ${titles[_tab]}')),
             body: IndexedStack(index: _tab, children: [
               _Stats(rides: rides, drivers: drivers),
               _Rides(rides: rides),
+              _Clients(clients: clients, rides: rides),
               _Drivers(drivers: drivers),
               const _Settings(),
             ]),
@@ -104,6 +108,7 @@ class _AdminHomeState extends State<AdminHome> {
               destinations: [
                 const NavigationDestination(icon: Icon(Icons.insights_outlined), label: 'الإحصائيات'),
                 const NavigationDestination(icon: Icon(Icons.route_outlined), label: 'الكورسات'),
+                const NavigationDestination(icon: Icon(Icons.people_outline), label: 'الحرفاء'),
                 NavigationDestination(
                     icon: Badge(
                         isLabelVisible: pending > 0,
@@ -115,6 +120,7 @@ class _AdminHomeState extends State<AdminHome> {
             ),
           );
         },
+      ),
       ),
     );
   }
@@ -281,8 +287,11 @@ class _RidesState extends State<_Rides> {
                       const SizedBox(height: 4),
                       Text('لـ: ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} كم · ${money(r.price)}',
                           style: const TextStyle(fontSize: 13)),
+                      PhoneLine(phone: r.clientPhone, label: 'تليفون الحريف'),
                       Text('الشوفور: ${r.driverName ?? 'مازال'}',
                           style: const TextStyle(fontSize: 13, color: TC.muted)),
+                      if (r.driverPhone != null)
+                        PhoneLine(phone: r.driverPhone!, label: 'تليفون الشوفور'),
                       Text(
                           '${r.createdAt.day}/${r.createdAt.month} ${r.createdAt.hour.toString().padLeft(2, '0')}:${r.createdAt.minute.toString().padLeft(2, '0')}',
                           style: const TextStyle(fontSize: 12, color: TC.muted)),
@@ -303,6 +312,82 @@ class _RidesState extends State<_Rides> {
                             child: const Text('ألغي'),
                           ),
                       ]),
+                    ]),
+                  ),
+              ]),
+      ),
+    ]);
+  }
+}
+
+// ---------------- Clients ----------------
+
+class _Clients extends StatefulWidget {
+  final List<Client> clients;
+  final List<Ride> rides;
+  const _Clients({required this.clients, required this.rides});
+  @override
+  State<_Clients> createState() => _ClientsState();
+}
+
+class _ClientsState extends State<_Clients> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.trim().toLowerCase();
+    final list = widget.clients
+        .where((c) =>
+            q.isEmpty ||
+            c.name.toLowerCase().contains(q) ||
+            c.phone.replaceAll(' ', '').contains(q.replaceAll(' ', '')) ||
+            c.email.toLowerCase().contains(q))
+        .toList();
+    final ridesBy = <String, int>{};
+    for (final r in widget.rides) {
+      ridesBy[r.clientId] = (ridesBy[r.clientId] ?? 0) + 1;
+    }
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: TextField(
+          onChanged: (v) => setState(() => _q = v),
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            hintText: 'لوّج بالإسم، التليفون ولا الإيمايل',
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text('${widget.clients.length} حريف مسجّل',
+              style: const TextStyle(color: TC.muted, fontSize: 13)),
+        ),
+      ),
+      Expanded(
+        child: list.isEmpty
+            ? const EmptyState(icon: Icons.people_outline, text: 'ما فما حتى حريف.')
+            : ListView(padding: const EdgeInsets.all(16), children: [
+                for (final c in list)
+                  Panel(
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(c.name.isEmpty ? '—' : c.name,
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          PhoneLine(phone: c.phone),
+                          if (c.email.isNotEmpty)
+                            Text(c.email,
+                                textDirection: TextDirection.ltr,
+                                style: const TextStyle(fontSize: 13, color: TC.muted)),
+                          Text(
+                              '${ridesBy[c.id] ?? 0} كورسة · تسجّل ${c.createdAt.day}/${c.createdAt.month}/${c.createdAt.year}',
+                              style: const TextStyle(fontSize: 12, color: TC.muted)),
+                        ]),
+                      ),
+                      CallButton(phone: c.phone, tooltip: 'كلّم الحريف'),
                     ]),
                   ),
               ]),
@@ -337,10 +422,7 @@ class _Drivers extends StatelessWidget {
               _DriverChip(d),
             ]),
             Text('موتو: ${d.plate} · ${d.moto}', style: const TextStyle(fontSize: 13)),
-            Text(d.phone,
-                textDirection: TextDirection.ltr,
-                textAlign: TextAlign.right,
-                style: const TextStyle(fontSize: 13, color: TC.muted)),
+            PhoneLine(phone: d.phone),
             const SizedBox(height: 8),
             Row(children: [
               CallButton(phone: d.phone, tooltip: 'كلّم الشوفور'),

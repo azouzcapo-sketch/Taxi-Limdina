@@ -470,6 +470,7 @@ class DriverRideScreen extends StatelessWidget {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(r.clientName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    PhoneLine(phone: r.clientPhone),
                     Text(
                         goingToClient
                             ? 'من: ${r.pickupLabel.isEmpty ? 'شوف الكارطة' : r.pickupLabel}'

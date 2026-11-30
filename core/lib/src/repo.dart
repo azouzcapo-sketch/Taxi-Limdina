@@ -111,6 +111,10 @@ class TaxiRepo {
   Stream<Driver?> watchDriver(String id) => _c('drivers').doc(id).snapshots().map(
       (d) => d.data() == null ? null : Driver.fromMap(d.id, d.data()!));
 
+  Stream<List<Client>> watchClients() => _c('clients').snapshots().map((q) =>
+      q.docs.map((d) => Client.fromMap(d.id, d.data())).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
+
   Stream<List<Driver>> watchDrivers() => _c('drivers').snapshots().map((q) =>
       q.docs.map((d) => Driver.fromMap(d.id, d.data())).toList()
         ..sort((a, b) => a.status.index.compareTo(b.status.index)));

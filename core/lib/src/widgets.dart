@@ -180,3 +180,30 @@ Future<bool> confirm(BuildContext context, String title, {String? body, String y
   );
   return r == true;
 }
+
+/// Numéro de téléphone lisible, avec bouton d'appel.
+class PhoneLine extends StatelessWidget {
+  final String phone;
+  final String label;
+  const PhoneLine({super.key, required this.phone, this.label = 'التليفون'});
+
+  @override
+  Widget build(BuildContext context) {
+    if (phone.isEmpty) return const SizedBox.shrink();
+    return InkWell(
+      onTap: () => callPhone(phone),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.call, size: 16, color: TC.green),
+          const SizedBox(width: 6),
+          Text('$label: ', style: const TextStyle(fontSize: 13, color: TC.muted)),
+          Text(phone,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w700, color: TC.green)),
+        ]),
+      ),
+    );
+  }
+}
