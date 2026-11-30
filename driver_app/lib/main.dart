@@ -144,6 +144,7 @@ class _DriverSignupState extends State<DriverSignup> {
                 child: const Icon(Icons.sports_motorsports, size: 42, color: TC.black),
               ),
               const SizedBox(height: 18),
+const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
               Text('Taxi Limdina · Chauffeur',
                   style: t.headlineSmall?.copyWith(color: Colors.white)),
               const Text('سجّل باش تخدم معانا', style: TextStyle(color: TC.onDarkMuted)),

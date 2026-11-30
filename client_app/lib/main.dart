@@ -70,6 +70,7 @@ class _ClientLoginState extends State<ClientLogin> {
               child: const Icon(Icons.two_wheeler, size: 44, color: TC.black),
             ),
             const SizedBox(height: 18),
+const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
             Text('Taxi Limdina', style: t.headlineSmall?.copyWith(color: Colors.white)),
             const Text('موتو توصلك وين ما تحب، بسرعة وبسوم واضح',
                 style: TextStyle(color: TC.onDarkMuted, fontSize: 15)),

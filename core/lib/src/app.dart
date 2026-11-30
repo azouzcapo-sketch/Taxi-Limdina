@@ -118,6 +118,8 @@ class _ErrorApp extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.white, fontSize: 16)),
                     const SizedBox(height: 16),
+                    const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted)),
+                    const SizedBox(height: 8),
                     SelectableText(error.length > 300 ? error.substring(0, 300) : error,
                         textDirection: TextDirection.ltr,
                         style: const TextStyle(color: TC.yellow, fontSize: 11)),

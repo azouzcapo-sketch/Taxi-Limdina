@@ -36,6 +36,7 @@ class _AdminGateState extends State<AdminGate> {
         child: ListView(padding: const EdgeInsets.fromLTRB(24, 60, 24, 24), children: [
           const Icon(Icons.admin_panel_settings, color: TC.yellow, size: 64),
           const SizedBox(height: 16),
+const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
           const Text('Taxi Limdina · Admin',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
