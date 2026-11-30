@@ -31,9 +31,9 @@ class Notifier {
         body,
         const NotificationDetails(
           android: AndroidNotificationDetails(
-            'taxi_limdina_events',
-            'Taxi Limdina',
-            channelDescription: 'Nouvelles courses et suivi',
+            'limdina_express_events',
+            'Limdina Express',
+            channelDescription: 'Nouvelles livraisons et suivi',
             importance: Importance.max,
             priority: Priority.high,
           ),

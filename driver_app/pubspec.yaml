@@ -1,7 +1,7 @@
-name: taxi_limdina_driver
-description: Taxi Limdina – application driver.
+name: limdina_express_driver
+description: Limdina Express – application driver.
 publish_to: "none"
-version: 1.1.1+9
+version: 2.0.0+10
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

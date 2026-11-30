@@ -6,47 +6,47 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function me() { return request.auth.uid; }
     function isAdmin() {
-      return signedIn() && exists(/databases/$(database)/documents/tl_admins/$(request.auth.uid));
+      return signedIn() && exists(/databases/$(database)/documents/le_admins/$(request.auth.uid));
     }
     function isDriver() {
       return signedIn()
-        && exists(/databases/$(database)/documents/tl_drivers/$(request.auth.uid))
-        && get(/databases/$(database)/documents/tl_drivers/$(request.auth.uid)).data.status == 'approved';
+        && exists(/databases/$(database)/documents/le_drivers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/le_drivers/$(request.auth.uid)).data.status == 'approved';
     }
     function isClient() {
       return signedIn()
-        && exists(/databases/$(database)/documents/tl_clients/$(request.auth.uid))
-        && get(/databases/$(database)/documents/tl_clients/$(request.auth.uid)).data.get('blocked', false) == false;
+        && exists(/databases/$(database)/documents/le_clients/$(request.auth.uid))
+        && get(/databases/$(database)/documents/le_clients/$(request.auth.uid)).data.get('blocked', false) == false;
     }
     function secretExists() {
-      return exists(/databases/$(database)/documents/tl_secret/admin);
+      return exists(/databases/$(database)/documents/le_secret/admin);
     }
     function secretPin() {
-      return get(/databases/$(database)/documents/tl_secret/admin).data.pin;
+      return get(/databases/$(database)/documents/le_secret/admin).data.pin;
     }
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
     // ---------- Admin ----------
-    // Devenir admin : le code doit correspondre à tl_secret/admin (0000 tant qu'il n'existe pas).
-    match /tl_admins/{uid} {
+    // Devenir admin : le code doit correspondre à le_secret/admin (0000 tant qu'il n'existe pas).
+    match /le_admins/{uid} {
       allow read: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid
         && ((secretExists() && request.resource.data.pin == secretPin())
             || (!secretExists() && request.resource.data.pin == '0000'));
       allow delete: if isAdmin();
     }
-    match /tl_secret/{id} {
+    match /le_secret/{id} {
       allow read, write: if isAdmin();
     }
-    match /tl_config/{id} {
+    match /le_config/{id} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
     // ---------- Clients ----------
-    match /tl_clients/{uid} {
+    match /le_clients/{uid} {
       allow read: if signedIn() && (me() == uid || isAdmin() || isDriver());
       allow create: if signedIn() && me() == uid
         && request.resource.data.get('blocked', false) == false;
@@ -56,7 +56,7 @@ service cloud.firestore {
     }
 
     // ---------- Chauffeurs ----------
-    match /tl_drivers/{uid} {
+    match /le_drivers/{uid} {
       allow read: if signedIn();
       allow create: if signedIn() && me() == uid
         && request.resource.data.status == 'pending'
@@ -72,7 +72,7 @@ service cloud.firestore {
     }
 
     // ---------- Courses ----------
-    match /tl_rides/{id} {
+    match /le_rides/{id} {
       allow read: if signedIn() && (
         resource.data.clientId == me() || isDriver() || isAdmin());
 
@@ -100,7 +100,7 @@ service cloud.firestore {
             && request.resource.data.driverId == me()
             && onlyChanges(['status', 'driverPos', 'arrivedAtMs', 'startedAtMs',
                             'completedAtMs', 'cancelledAtMs', 'cancelReason',
-                            'commissionPercent']));
+                            'commissionPercent', 'itemsCost']));
       allow delete: if isAdmin();
     }
   }

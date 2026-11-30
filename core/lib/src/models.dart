@@ -132,23 +132,34 @@ class Driver {
       );
 }
 
+/// Deux services : envoyer un colis, ou faire acheter quelque chose.
+enum OrderKind { parcel, errand }
+
+extension OrderKindX on OrderKind {
+  String get label => switch (this) {
+        OrderKind.parcel => 'بعث حاجة',
+        OrderKind.errand => 'شري وجيب',
+      };
+}
+
+/// Statut d'une livraison (nom de classe historique : Ride).
 enum RideStatus { requested, accepted, arrived, started, completed, cancelled }
 
 extension RideStatusX on RideStatus {
   String get label => switch (this) {
-        RideStatus.requested => 'نلوّجو على شوفور…',
-        RideStatus.accepted => 'الشوفور جاي ليك',
-        RideStatus.arrived => 'الشوفور وصل، يستنّى فيك',
-        RideStatus.started => 'في الطريق',
-        RideStatus.completed => 'الكورسة وفات',
-        RideStatus.cancelled => 'الكورسة تلغات',
+        RideStatus.requested => 'نلوّجو على ليفرور…',
+        RideStatus.accepted => 'الليفرور ماشي لبلاصة الأخذ',
+        RideStatus.arrived => 'الليفرور وصل لبلاصة الأخذ',
+        RideStatus.started => 'الكوموند في الطريق ليك',
+        RideStatus.completed => 'توصلت ✓',
+        RideStatus.cancelled => 'الكوموند تلغات',
       };
   String get short => switch (this) {
         RideStatus.requested => 'تستنّى',
         RideStatus.accepted => 'مقبولة',
-        RideStatus.arrived => 'وصل',
+        RideStatus.arrived => 'عند الأخذ',
         RideStatus.started => 'في الطريق',
-        RideStatus.completed => 'وفات',
+        RideStatus.completed => 'توصلت',
         RideStatus.cancelled => 'تلغات',
       };
   bool get isActive =>
@@ -183,6 +194,15 @@ class Ride {
   final String? cancelReason;
   final double? driverRating;
   final DateTime? completedAt;
+  final OrderKind kind;
+  /// Quoi transporter, ou liste des achats.
+  final String item;
+  /// Destinataire (colis), si ce n'est pas le client.
+  final String recipientName;
+  final String recipientPhone;
+  /// Achats : plafond donné par le client, puis montant réel payé par le livreur.
+  final double? budget;
+  final double? itemsCost;
 
   const Ride({
     required this.id,
@@ -208,7 +228,16 @@ class Ride {
     this.cancelReason,
     this.driverRating,
     this.completedAt,
+    this.kind = OrderKind.parcel,
+    this.item = '',
+    this.recipientName = '',
+    this.recipientPhone = '',
+    this.budget,
+    this.itemsCost,
   });
+
+  /// Ce que le client paie en cash au livreur.
+  double get totalToPay => price + (itemsCost ?? 0);
 
   String get shortId =>
       id.length > 5 ? id.substring(0, 5).toUpperCase() : id.toUpperCase();
@@ -223,6 +252,11 @@ class Ride {
         'destLabel': destLabel,
         'distanceKm': distanceKm,
         'price': price,
+        'kind': kind.name,
+        'item': item,
+        'recipientName': recipientName,
+        'recipientPhone': recipientPhone,
+        if (budget != null) 'budget': budget,
         'status': RideStatus.requested.name,
         'createdAtMs': createdAt.millisecondsSinceEpoch,
       };
@@ -252,6 +286,12 @@ class Ride {
         ratingComment: m['ratingComment'] as String?,
         cancelReason: m['cancelReason'] as String?,
         driverRating: (m['driverRating'] as num?)?.toDouble(),
+        kind: m['kind'] == 'errand' ? OrderKind.errand : OrderKind.parcel,
+        item: '${m['item'] ?? ''}',
+        recipientName: '${m['recipientName'] ?? ''}',
+        recipientPhone: '${m['recipientPhone'] ?? ''}',
+        budget: (m['budget'] as num?)?.toDouble(),
+        itemsCost: (m['itemsCost'] as num?)?.toDouble(),
         completedAt: (m['completedAtMs'] as num?) == null
             ? null
             : DateTime.fromMillisecondsSinceEpoch((m['completedAtMs'] as num).toInt()),

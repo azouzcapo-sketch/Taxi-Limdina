@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:tl_core/tl_core.dart';
 
 Future<void> main() => runTaxiApp(
-      title: 'Taxi Limdina Admin',
+      title: 'Limdina Express Admin',
       prefsKey: 'tl_admin',
       home: const AdminGate(),
     );
@@ -37,7 +37,7 @@ class _AdminGateState extends State<AdminGate> {
           const Icon(Icons.admin_panel_settings, color: TC.yellow, size: 64),
           const SizedBox(height: 16),
 const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
-          const Text('Taxi Limdina · Admin',
+          const Text('Limdina Express · Admin',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 28),
@@ -92,7 +92,7 @@ class _AdminHomeState extends State<AdminHome> {
   @override
   Widget build(BuildContext context) {
     final app = context.read<TaxiApp>();
-    const titles = ['الإحصائيات', 'الكورسات', 'الحرفاء', 'الشوافر', 'الأسوام والإعدادات'];
+    const titles = ['الإحصائيات', 'الكوموندات', 'الحرفاء', 'الليفرورات', 'الأسوام والإعدادات'];
     return StreamBuilder<List<Ride>>(
       stream: app.repo.watchAllRides(),
       builder: (context, rs) => StreamBuilder<List<Driver>>(
@@ -118,14 +118,14 @@ class _AdminHomeState extends State<AdminHome> {
               onDestinationSelected: (i) => setState(() => _tab = i),
               destinations: [
                 const NavigationDestination(icon: Icon(Icons.insights_outlined), label: 'الإحصائيات'),
-                const NavigationDestination(icon: Icon(Icons.route_outlined), label: 'الكورسات'),
+                const NavigationDestination(icon: Icon(Icons.route_outlined), label: 'الكوموندات'),
                 const NavigationDestination(icon: Icon(Icons.people_outline), label: 'الحرفاء'),
                 NavigationDestination(
                     icon: Badge(
                         isLabelVisible: pending > 0,
                         label: Text('$pending'),
                         child: const Icon(Icons.sports_motorsports_outlined)),
-                    label: 'الشوافر'),
+                    label: 'الليفرورات'),
                 const NavigationDestination(icon: Icon(Icons.tune), label: 'الأسوام'),
               ],
             ),
@@ -178,21 +178,21 @@ class _Stats extends StatelessWidget {
         crossAxisSpacing: 10,
         childAspectRatio: 1.7,
         children: [
-          _Kpi('كورسات اليوم', '$todayAll', Icons.today_outlined),
+          _Kpi('كوموندات اليوم', '$todayAll', Icons.today_outlined),
           _Kpi('وفات اليوم', '${doneToday.length}', Icons.check_circle_outline),
           _Kpi('مداخيل اليوم', money(revenueToday), Icons.payments_outlined),
           _Kpi('كوميسيون اليوم', money(commissionToday), Icons.account_balance_wallet_outlined),
-          _Kpi('كورسات توا', '$active', Icons.two_wheeler),
-          _Kpi('شوافر en ligne', '$online', Icons.wifi_tethering),
+          _Kpi('كوموندات توا', '$active', Icons.two_wheeler),
+          _Kpi('ليفرورات en ligne', '$online', Icons.wifi_tethering),
           _Kpi('تلغات اليوم', '$cancelledToday', Icons.cancel_outlined),
           _Kpi('كوميسيون الكل', money(commissionAll), Icons.savings_outlined),
         ],
       ),
       const SizedBox(height: 16),
-      const Text('أحسن الشوافر', style: TextStyle(fontWeight: FontWeight.w800)),
+      const Text('أحسن الليفرورات', style: TextStyle(fontWeight: FontWeight.w800)),
       const SizedBox(height: 8),
       if (ranking.isEmpty)
-        const Text('مازال ما فما حتى كورسة وفات.', style: TextStyle(color: TC.muted))
+        const Text('مازال ما فما حتى كوموند وفات.', style: TextStyle(color: TC.muted))
       else
         for (final e in ranking.take(10))
           Panel(
@@ -200,7 +200,7 @@ class _Stats extends StatelessWidget {
               const Icon(Icons.sports_motorsports_outlined),
               const SizedBox(width: 10),
               Expanded(child: Text(e.$1)),
-              Text('${e.$2} كورسة · ${money(e.$3)}',
+              Text('${e.$2} كوموند · ${money(e.$3)}',
                   style: const TextStyle(fontWeight: FontWeight.w700)),
             ]),
           ),
@@ -256,20 +256,20 @@ class _RidesState extends State<_Rides> {
     final active = list.where((r) => r.status.isActive).length;
     final ids = list.where((r) => !r.status.isActive).map((r) => r.id).toList();
     if (ids.isEmpty) {
-      messenger.showSnackBar(const SnackBar(content: Text('ما فما حتى كورسة توفات ولا تلغات باش تتفسخ.')));
+      messenger.showSnackBar(const SnackBar(content: Text('ما فما حتى كوموند توفات ولا تلغات باش تتفسخ.')));
       return;
     }
     final ok = await confirm(
       context,
-      'تفسخ ${ids.length} كورسة؟',
+      'تفسخ ${ids.length} كوموند؟',
       body: 'تتفسخ بالكل وما تنجمش ترجّعها، وتخرج من الإحصائيات والحسابات.'
-          '${active > 0 ? '\nالكورسات اللي خدّامة توا ($active) ما تتفسخش.' : ''}',
+          '${active > 0 ? '\nالكوموندات اللي خدّامة توا ($active) ما تتفسخش.' : ''}',
       yes: 'فسّخ',
     );
     if (!ok) return;
     try {
       await repo.deleteRides(ids);
-      messenger.showSnackBar(SnackBar(content: Text('تفسخو ${ids.length} كورسة')));
+      messenger.showSnackBar(SnackBar(content: Text('تفسخو ${ids.length} كوموند')));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('ما تعدّاش. عاود.')));
     }
@@ -310,7 +310,7 @@ class _RidesState extends State<_Rides> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Row(children: [
-            Text('${list.length} كورسة', style: const TextStyle(color: TC.muted)),
+            Text('${list.length} كوموند', style: const TextStyle(color: TC.muted)),
             const Spacer(),
             TextButton.icon(
               style: TextButton.styleFrom(foregroundColor: TC.red),
@@ -322,7 +322,7 @@ class _RidesState extends State<_Rides> {
         ),
       Expanded(
         child: list.isEmpty
-            ? const EmptyState(icon: Icons.route_outlined, text: 'ما فما حتى كورسة.')
+            ? const EmptyState(icon: Icons.route_outlined, text: 'ما فما حتى كوموند.')
             : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
                 for (final r in list)
                   Panel(
@@ -335,7 +335,10 @@ class _RidesState extends State<_Rides> {
                         RideStatusChip(r.status),
                       ]),
                       const SizedBox(height: 4),
-                      Text('لـ: ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} كم · ${money(r.price)}',
+                      Text('${r.kind.label}: ${r.item}',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      Text('لـ: ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} كم · توصيل ${money(r.price)}'
+                          '${r.itemsCost != null ? ' · سلعة ${money(r.itemsCost!)}' : ''}',
                           style: const TextStyle(fontSize: 13)),
                       PhoneLine(phone: r.clientPhone, label: 'تليفون الحريف'),
                       if (r.rating != null)
@@ -343,16 +346,16 @@ class _RidesState extends State<_Rides> {
                             style: const TextStyle(fontSize: 13, color: TC.yellowDark)),
                       if (r.cancelReason != null)
                         Text(switch (r.cancelReason) {
-                              'timeout' => 'تلغات: حتى شوفور ما قبلها',
+                              'timeout' => 'تلغات: حتى ليفرور ما قبلها',
                               'client' => 'لغاها الحريف',
-                              'driver' => 'لغاها الشوفور',
+                              'driver' => 'لغاها الليفرور',
                               _ => 'لغاها الـAdmin',
                             },
                             style: const TextStyle(fontSize: 12, color: TC.red)),
-                      Text('الشوفور: ${r.driverName ?? 'مازال'}',
+                      Text('الليفرور: ${r.driverName ?? 'مازال'}',
                           style: const TextStyle(fontSize: 13, color: TC.muted)),
                       if (r.driverPhone != null)
-                        PhoneLine(phone: r.driverPhone!, label: 'تليفون الشوفور'),
+                        PhoneLine(phone: r.driverPhone!, label: 'تليفون الليفرور'),
                       Text(
                           '${r.createdAt.day}/${r.createdAt.month} ${r.createdAt.hour.toString().padLeft(2, '0')}:${r.createdAt.minute.toString().padLeft(2, '0')}',
                           style: const TextStyle(fontSize: 12, color: TC.muted)),
@@ -360,13 +363,13 @@ class _RidesState extends State<_Rides> {
                         CallButton(phone: r.clientPhone, tooltip: 'كلّم الحريف'),
                         const SizedBox(width: 6),
                         if (r.driverPhone != null)
-                          CallButton(phone: r.driverPhone!, tooltip: 'كلّم الشوفور'),
+                          CallButton(phone: r.driverPhone!, tooltip: 'كلّم الليفرور'),
                         const Spacer(),
                         if (r.status.isActive)
                           TextButton(
                             style: TextButton.styleFrom(foregroundColor: TC.red),
                             onPressed: () async {
-                              if (await confirm(context, 'تلغي الكورسة هاذي؟', yes: 'ألغي')) {
+                              if (await confirm(context, 'تلغي الكوموند هاذي؟', yes: 'ألغي')) {
                                 await app.repo.cancelRide(r.id, 'admin');
                               }
                             },
@@ -374,10 +377,10 @@ class _RidesState extends State<_Rides> {
                           ),
                         if (!r.status.isActive)
                           IconButton(
-                            tooltip: 'فسّخ الكورسة',
+                            tooltip: 'فسّخ الكوموند',
                             icon: const Icon(Icons.delete_outline, color: TC.red),
                             onPressed: () async {
-                              if (await confirm(context, 'تفسخ الكورسة #${r.shortId}؟',
+                              if (await confirm(context, 'تفسخ الكوموند #${r.shortId}؟',
                                   body: 'ما تنجمش ترجّعها، وتخرج من الحسابات.', yes: 'فسّخ')) {
                                 await app.repo.deleteRide(r.id);
                               }
@@ -413,7 +416,7 @@ class _ClientsState extends State<_Clients> {
         await repo.setClientBlocked(c.id, !c.blocked);
       } else if (v == 'delete') {
         final ok = await confirm(context, 'تفسخ الكونت متاع ${c.name}؟',
-            body: 'ما عادش ينجم يستعمل الـapplication. الكورسات القدم يقعدو في الإحصائيات.\n'
+            body: 'ما عادش ينجم يستعمل الـapplication. الكوموندات القدم يقعدو في الإحصائيات.\n'
                 'باش تفسخ الإيمايل متاعو بالكل: Firebase ← Authentication ← Utilisateurs.',
             yes: 'فسّخ');
         if (!ok) return;
@@ -490,7 +493,7 @@ class _ClientsState extends State<_Clients> {
                                 textDirection: TextDirection.ltr,
                                 style: const TextStyle(fontSize: 13, color: TC.muted)),
                           Text(
-                              '${ridesBy[c.id] ?? 0} كورسة · تسجّل ${c.createdAt.day}/${c.createdAt.month}/${c.createdAt.year}',
+                              '${ridesBy[c.id] ?? 0} كوموند · تسجّل ${c.createdAt.day}/${c.createdAt.month}/${c.createdAt.year}',
                               style: const TextStyle(fontSize: 12, color: TC.muted)),
                         ]),
                       ),
@@ -572,7 +575,7 @@ class _DriversState extends State<_Drivers> {
     if (widget.drivers.isEmpty) {
       return const EmptyState(
           icon: Icons.sports_motorsports_outlined,
-          text: 'مازال حتى شوفور ما تسجّل. خلّيهم يسطّبو Taxi Limdina Chauffeur.');
+          text: 'مازال حتى ليفرور ما تسجّل. خلّيهم يسطّبو Limdina Express Livreur.');
     }
     final per = <String, _Money>{};
     final total = _Money();
@@ -604,7 +607,7 @@ class _DriversState extends State<_Drivers> {
         margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(color: TC.black, borderRadius: BorderRadius.circular(18)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('الشوافر الكل · ${_period.label} · ${total.rides} كورسة',
+          Text('الليفرورات الكل · ${_period.label} · ${total.rides} كوموند',
               style: const TextStyle(color: TC.onDarkMuted, fontSize: 13)),
           const SizedBox(height: 8),
           _MoneyRow(m: total, dark: true),
@@ -626,7 +629,7 @@ class _DriversState extends State<_Drivers> {
             PhoneLine(phone: d.phone),
             if (d.status == DriverStatus.approved) ...[
               const Divider(height: 18),
-              Text('${_period.label}: ${per[d.id]?.rides ?? 0} كورسة',
+              Text('${_period.label}: ${per[d.id]?.rides ?? 0} كوموند',
                   style: const TextStyle(fontSize: 13, color: TC.muted)),
               const SizedBox(height: 6),
               _MoneyRow(m: per[d.id] ?? _Money()),
@@ -634,7 +637,7 @@ class _DriversState extends State<_Drivers> {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'الكاش عند الشوفور: لازم يرجّعلك ${money(per[d.id]!.commission)}',
+                    'الكاش عند الليفرور: لازم يرجّعلك ${money(per[d.id]!.commission)}',
                     style: const TextStyle(
                         fontSize: 13, color: TC.yellowDark, fontWeight: FontWeight.w700),
                   ),
@@ -642,7 +645,7 @@ class _DriversState extends State<_Drivers> {
             ],
             const SizedBox(height: 8),
             Row(children: [
-              CallButton(phone: d.phone, tooltip: 'كلّم الشوفور'),
+              CallButton(phone: d.phone, tooltip: 'كلّم الليفرور'),
               const Spacer(),
               if (d.status != DriverStatus.approved)
                 FilledButton(
@@ -656,7 +659,7 @@ class _DriversState extends State<_Drivers> {
                   style: OutlinedButton.styleFrom(foregroundColor: TC.red),
                   onPressed: () async {
                     if (await confirm(context, 'توقّف ${d.name}؟',
-                        body: 'ما عادش ينجم ياخذ كورسات.', yes: 'وقّفو')) {
+                        body: 'ما عادش ينجم ياخذ كوموندات.', yes: 'وقّفو')) {
                       await app.repo.setDriverStatus(d.id, DriverStatus.blocked);
                     }
                   },
@@ -664,11 +667,11 @@ class _DriversState extends State<_Drivers> {
                 ),
               ],
               IconButton(
-                tooltip: 'فسّخ الشوفور',
+                tooltip: 'فسّخ الليفرور',
                 icon: const Icon(Icons.delete_outline, color: TC.red),
                 onPressed: () async {
                   if (await confirm(context, 'تفسخ ${d.name}؟',
-                      body: 'يتفسخ من القائمة. كان يحب يرجع لازم يعاود يتسجّل وتقبلو. كورساتو القدم يقعدو في الحسابات.',
+                      body: 'يتفسخ من القائمة. كان يحب يرجع لازم يعاود يتسجّل وتقبلو. كومونداتو القدم يقعدو في الحسابات.',
                       yes: 'فسّخ')) {
                     await app.repo.deleteDriver(d.id);
                   }
@@ -797,7 +800,7 @@ class _SettingsState extends State<_Settings> {
       child: ListView(padding: const EdgeInsets.all(16), children: [
         Panel(
           child: Text(
-              'مثال: كورسة 5 كم = ${money(live.priceFor(5))} · الشوفور ياخذ ${money(live.driverShare(live.priceFor(5)))}',
+              'مثال: كوموند 5 كم = ${money(live.priceFor(5))} · الليفرور ياخذ ${money(live.driverShare(live.priceFor(5)))}',
               style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
         TextFormField(
@@ -810,7 +813,7 @@ class _SettingsState extends State<_Settings> {
         const SizedBox(height: 12),
         TextFormField(
             controller: _min, keyboardType: kb, validator: _valid,
-            decoration: dec('أقل سوم للكورسة', suffix: 'د.ت')),
+            decoration: dec('أقل سوم للكوموند', suffix: 'د.ت')),
         const SizedBox(height: 12),
         TextFormField(
             controller: _com, keyboardType: kb,
@@ -818,7 +821,7 @@ class _SettingsState extends State<_Settings> {
               final n = _n(v ?? '');
               return (n == null || n < 0 || n > 100) ? 'بين 0 و 100' : null;
             },
-            decoration: dec('الكوميسيون متاعك', suffix: '%', help: 'من كل كورسة تخلّصت')),
+            decoration: dec('الكوميسيون متاعك', suffix: '%', help: 'من كل كوموند تخلّصت')),
         const SizedBox(height: 12),
         TextFormField(
             controller: _pin,

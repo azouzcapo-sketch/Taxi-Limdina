@@ -2,15 +2,15 @@ import 'package:firebase_core/firebase_core.dart';
 import 'models.dart';
 
 class TaxiConfig {
-  static const appName = 'Taxi Limdina';
-  static const version = 'v1.1.1';
+  static const appName = 'Limdina Express';
+  static const version = 'v2.0.0';
 
   /// Tarifs de départ. L'Admin les change ensuite depuis son application.
   static const defaults = TaxiSettings(
     adminPin: '0000',
-    baseFare: 2.0,
-    perKm: 0.9,
-    minFare: 3.0,
+    baseFare: 3.0,
+    perKm: 0.8,
+    minFare: 4.0,
     commissionPercent: 15,
   );
 
@@ -18,14 +18,14 @@ class TaxiConfig {
   static const defaultLat = 36.8065;
   static const defaultLng = 10.1815;
 
-  /// Une demande sans chauffeur est annulée après ce délai.
-  static const requestTimeout = Duration(minutes: 5);
+  /// Une demande sans livreur est annulée après ce délai.
+  static const requestTimeout = Duration(minutes: 10);
 
   /// Préfixe des collections Firestore.
-  static const prefix = 'tl_';
+  static const prefix = 'le_';
 }
 
-/// Projet Firebase propre à Taxi Limdina (valeurs de google-services.json).
+/// Projet Firebase (créé sous le nom taxi-limdina) (valeurs de google-services.json).
 class TaxiFirebase {
   static const apiKey = 'AIzaSyDPIya4khFs0dUNWBYRbtTsHt0aEcwvbv4';
   static const appId = '1:491638869996:android:0459af84996e07d9833ac9';

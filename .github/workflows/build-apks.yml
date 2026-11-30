@@ -10,11 +10,11 @@ jobs:
       matrix:
         include:
           - app: client
-            label: Taxi Limdina
+            label: Limdina Express
           - app: driver
-            label: Taxi Limdina Chauffeur
+            label: Limdina Express Livreur
           - app: admin
-            label: Taxi Limdina Admin
+            label: Limdina Express Admin
     defaults:
       run:
         working-directory: ${{ matrix.app }}_app
@@ -29,7 +29,7 @@ jobs:
           channel: stable
           cache: true
       - name: Generate Android folder
-        run: flutter create . --org tn.taxilimdina --project-name taxi_limdina_${{ matrix.app }} --platforms android
+        run: flutter create . --org tn.limdinaexpress --project-name limdina_express_${{ matrix.app }} --platforms android
       - name: Android settings
         run: |
           f=android/app/build.gradle.kts; [ -f "$f" ] || f=android/app/build.gradle
@@ -63,5 +63,5 @@ jobs:
           while IFS= read -r line; do echo "::error::${line:0:400}"; done < errors.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: taxi-limdina-${{ matrix.app }}-v1.1.1
+          name: limdina-express-${{ matrix.app }}-v2.0.0
           path: ${{ matrix.app }}_app/build/app/outputs/flutter-apk/app-release.apk

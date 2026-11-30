@@ -3,10 +3,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'config.dart';
 import 'models.dart';
 
-/// Accès Firestore commun aux 3 applications.
-///   tl_config/settings  tarifs + code admin
-///   tl_drivers/{uid}    name, phone, plate, moto, status, online, position, seenAt
-///   tl_rides/{id}       client, pickup, dest, prix, statut, chauffeur, position chauffeur
+/// Accès Firestore commun aux 3 applications Limdina Express.
+///   le_config/settings  tarifs + code admin
+///   le_drivers/{uid}    name, phone, plate, moto, status, online, position, seenAt
+///   le_rides/{id}       client, pickup, dest, prix, statut, chauffeur, position chauffeur
 class TaxiRepo {
   final _db = FirebaseFirestore.instance;
   CollectionReference<Map<String, dynamic>> _c(String n) =>
@@ -271,6 +271,10 @@ class TaxiRepo {
     }
     await b.commit();
   }
+
+  /// Achats : le livreur indique ce qu'il a payé au magasin.
+  Future<void> setItemsCost(String rideId, double cost) =>
+      _c('rides').doc(rideId).update({'itemsCost': cost});
 
   Future<void> deleteRide(String id) => _c('rides').doc(id).delete();
 

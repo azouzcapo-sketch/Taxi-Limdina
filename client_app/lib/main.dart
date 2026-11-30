@@ -6,7 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:tl_core/tl_core.dart';
 
 Future<void> main() => runTaxiApp(
-      title: 'Taxi Limdina',
+      title: 'Limdina Express',
       prefsKey: 'tl_client',
       anonymous: false,
       home: const ClientRoot(),
@@ -52,7 +52,7 @@ class _Blocked extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
-            const Text('اتّصل بـTaxi Limdina إذا تحب تفهم علاش.',
+            const Text('اتّصل بـLimdina Express إذا تحب تفهم علاش.',
                 textAlign: TextAlign.center, style: TextStyle(color: TC.onDarkMuted)),
             const SizedBox(height: 24),
             FilledButton(
@@ -108,9 +108,9 @@ class _ClientRides extends StatelessWidget {
               DateTime.now().difference(last.createdAt).inMinutes < 10 &&
               app.local['seen_${last.id}'] == null) {
             notice = last.cancelReason == 'timeout'
-                ? 'ما لقيناش شوفور فاضي توا. عاود اطلب بعد شوية.'
+                ? 'ما لقيناش ليفرور فاضي توا. عاود اطلب بعد شوية.'
                 : (last.cancelReason == 'driver' || last.cancelReason == 'admin'
-                    ? 'الكورسة تلغات. تنجم تعاود تطلب.'
+                    ? 'الكوموند تلغات. تنجم تعاود تطلب.'
                     : null);
             if (notice != null) {
               final id = last.id;
@@ -229,8 +229,8 @@ class _ClientLoginState extends State<ClientLogin> {
             ),
             const SizedBox(height: 18),
             const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
-            Text('Taxi Limdina', style: t.headlineSmall?.copyWith(color: Colors.white)),
-            const Text('موتو توصلك وين ما تحب، بسرعة وبسوم واضح',
+            Text('Limdina Express', style: t.headlineSmall?.copyWith(color: Colors.white)),
+            const Text('نوصّلولك حوايجك بالموتو، بسرعة وبسوم واضح',
                 style: TextStyle(color: TC.onDarkMuted, fontSize: 15)),
             const SizedBox(height: 24),
             SegmentedButton<bool>(
@@ -357,20 +357,24 @@ class BookingScreen extends StatefulWidget {
   State<BookingScreen> createState() => _BookingScreenState();
 }
 
+/// Point que l'on règle avec la carte ou la recherche.
+enum _Target { from, to }
+
 class _BookingScreenState extends State<BookingScreen> {
   final _map = MapController();
-  final _pickupNote = TextEditingController();
-  final _destNote = TextEditingController();
-  GeoPoint2? _pickup;
-  GeoPoint2? _dest;
+  final _fromNote = TextEditingController();
+  final _toNote = TextEditingController();
+  final _query = TextEditingController();
+  OrderKind _kind = OrderKind.parcel;
+  _Target _target = _Target.to;
+  GeoPoint2? _me;
+  GeoPoint2? _from;
+  GeoPoint2? _to;
   bool _locating = true;
-  bool _choosingPickup = false;
-  bool _sending = false;
   List<Place> _results = const [];
   bool _searching = false;
   Timer? _debounce;
   int _searchSeq = 0;
-  bool _destTyped = false;
 
   @override
   void initState() {
@@ -390,8 +394,9 @@ class _BookingScreenState extends State<BookingScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
-    _pickupNote.dispose();
-    _destNote.dispose();
+    _fromNote.dispose();
+    _toNote.dispose();
+    _query.dispose();
     super.dispose();
   }
 
@@ -401,9 +406,63 @@ class _BookingScreenState extends State<BookingScreen> {
     } catch (_) {}
   }
 
-  /// Recherche pendant la frappe (après une petite pause).
-  void _onDestTyped(String q) {
-    _destTyped = true;
+  /// La position du client sert de départ (colis) ou d'arrivée (achats).
+  Future<void> _locate() async {
+    setState(() => _locating = true);
+    final p = await currentPosition();
+    if (!mounted) return;
+    setState(() {
+      _locating = false;
+      _me = p ?? _me ?? defaultCenter;
+      if (_kind == OrderKind.parcel) {
+        _from ??= _me;
+      } else {
+        _to ??= _me;
+      }
+    });
+    _moveTo(_me!);
+    if (p == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('ما لقيناش البلاصة متاعك. فعّل الـGPS، ولا حطّها بيدك على الكارطة.')));
+      return;
+    }
+    final name = await placeName(p);
+    if (!mounted || name == null) return;
+    final c = _kind == OrderKind.parcel ? _fromNote : _toNote;
+    if (c.text.isEmpty) c.text = name;
+  }
+
+  void _setKind(OrderKind k) {
+    if (k == _kind) return;
+    setState(() {
+      _kind = k;
+      _results = const [];
+      _query.clear();
+      _fromNote.clear();
+      _toNote.clear();
+      if (k == OrderKind.parcel) {
+        _from = _me;
+        _to = null;
+        _target = _Target.to;
+      } else {
+        _to = _me;
+        _from = null;
+        _target = _Target.from;
+      }
+    });
+    _locateName();
+  }
+
+  Future<void> _locateName() async {
+    final p = _me;
+    if (p == null) return;
+    final name = await placeName(p);
+    if (!mounted || name == null) return;
+    final c = _kind == OrderKind.parcel ? _fromNote : _toNote;
+    if (c.text.isEmpty) c.text = name;
+  }
+
+  void _onTyped(String q) {
     _debounce?.cancel();
     if (q.trim().length < 3) {
       setState(() => _results = const []);
@@ -415,7 +474,7 @@ class _BookingScreenState extends State<BookingScreen> {
   Future<void> _search(String q) async {
     final seq = ++_searchSeq;
     setState(() => _searching = true);
-    final r = await searchPlaces(q, near: _pickup);
+    final r = await searchPlaces(q, near: _me);
     if (!mounted || seq != _searchSeq) return;
     setState(() {
       _searching = false;
@@ -427,96 +486,129 @@ class _BookingScreenState extends State<BookingScreen> {
     }
   }
 
-  void _pickResult(Place p) {
-    FocusScope.of(context).unfocus();
+  void _setPoint(GeoPoint2 p, String? name) {
     setState(() {
-      _dest = p.point;
-      _destNote.text = p.name;
-      _destTyped = true;
+      if (_target == _Target.from) {
+        _from = p;
+        if (name != null) _fromNote.text = name;
+        if (_to == null) _target = _Target.to;
+      } else {
+        _to = p;
+        if (name != null) _toNote.text = name;
+        if (_from == null) _target = _Target.from;
+      }
       _results = const [];
+      _query.clear();
     });
-    _moveTo(p.point, 15);
   }
 
-  Future<void> _locate() async {
-    setState(() => _locating = true);
-    final p = await currentPosition();
-    if (!mounted) return;
-    setState(() {
-      _locating = false;
-      _pickup = p ?? _pickup ?? defaultCenter;
-    });
-    try {
-      _map.move(ll(_pickup!), 15);
-    } catch (_) {}
-    if (_pickupNote.text.isEmpty && p != null) {
-      final name = await placeName(p);
-      if (mounted && name != null && _pickupNote.text.isEmpty) _pickupNote.text = name;
-    }
-    if (p == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('ما لقيناش البلاصة متاعك. فعّل الـGPS، ولا نزّل على "بدّل" وحطّها بيدك.')));
-    }
+  void _pickResult(Place p) {
+    FocusScope.of(context).unfocus();
+    _setPoint(p.point, p.name);
+    _moveTo(p.point);
   }
 
   Future<void> _onTap(GeoPoint2 p) async {
-    final forPickup = _choosingPickup;
-    setState(() {
-      _results = const [];
-      if (forPickup) {
-        _pickup = p;
-        _choosingPickup = false;
-      } else {
-        _dest = p;
-        _destTyped = false;
-      }
-    });
-    // Nom de l'endroit touché, pour que le chauffeur sache où aller.
+    final target = _target;
+    _setPoint(p, null);
     final name = await placeName(p);
     if (!mounted || name == null) return;
-    if (forPickup) {
-      _pickupNote.text = name;
-    } else if (!_destTyped) {
-      _destNote.text = name;
-    }
+    (target == _Target.from ? _fromNote : _toNote).text = name;
   }
 
-  Future<void> _request(TaxiApp app, double km, double price) async {
-    setState(() => _sending = true);
+  Future<void> _continue(TaxiApp app, double km, double price) async {
+    final details = await showModalBottomSheet<_Details>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _DetailsSheet(kind: _kind, price: price),
+    );
+    if (details == null || !mounted) return;
     try {
       await app.repo.requestRide(Ride(
         id: '',
         clientId: app.uid,
         clientName: app.local['name'] ?? '',
         clientPhone: app.local['phone'] ?? '',
-        pickup: _pickup!,
-        pickupLabel: _pickupNote.text.trim(),
-        dest: _dest!,
-        destLabel: _destNote.text.trim(),
+        pickup: _from!,
+        pickupLabel: _fromNote.text.trim(),
+        dest: _to!,
+        destLabel: _toNote.text.trim(),
         distanceKm: km,
         price: price,
         status: RideStatus.requested,
         createdAt: DateTime.now(),
+        kind: _kind,
+        item: details.item,
+        recipientName: details.recipientName,
+        recipientPhone: details.recipientPhone,
+        budget: details.budget,
       ));
     } catch (_) {
       if (!mounted) return;
-      setState(() => _sending = false);
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('الطلب ما تعدّاش. ثبّت في الإنترنت وعاود.')));
     }
   }
 
+  Widget _pointRow({
+    required _Target t,
+    required IconData icon,
+    required Color color,
+    required String hint,
+    required TextEditingController note,
+    required bool set,
+  }) {
+    final active = _target == t;
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => setState(() => _target = t),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: active ? TC.yellow : TC.line, width: active ? 2 : 1),
+        ),
+        child: Row(children: [
+          Icon(icon, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: note,
+              onTap: () => setState(() => _target = t),
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                filled: false,
+                hintText: hint,
+              ),
+            ),
+          ),
+          Icon(set ? Icons.check_circle : Icons.radio_button_unchecked,
+              size: 18, color: set ? TC.green : TC.line),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<TaxiApp>();
-    final km = (_pickup != null && _dest != null) ? roadKm(_pickup!, _dest!) : 0.0;
+    final ready = _from != null && _to != null;
+    final km = ready ? roadKm(_from!, _to!) : 0.0;
     final price = app.settings.priceFor(km);
+    final errand = _kind == OrderKind.errand;
+    final fromHint = errand ? 'منين نشريو؟ (حانوت، صيدلية…)' : 'منين ناخذوها؟';
+    final toHint = errand ? 'وين نجيبوها؟' : 'لوين نوصّلوها؟';
+    final targetLabel = _target == _Target.from
+        ? (errand ? 'الحانوت' : 'بلاصة الأخذ')
+        : 'بلاصة التوصيل';
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Taxi Limdina'),
+        title: const Text('Limdina Express'),
         actions: [
           IconButton(
-            tooltip: 'كورساتي',
+            tooltip: 'كوموندياتي',
             icon: const Icon(Icons.history),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => HistoryScreen(rides: widget.history))),
@@ -535,38 +627,98 @@ class _BookingScreenState extends State<BookingScreen> {
         ],
       ),
       body: Column(children: [
+        Container(
+          color: TC.black,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: SegmentedButton<OrderKind>(
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              foregroundColor: Colors.white,
+              selectedForegroundColor: TC.black,
+              selectedBackgroundColor: TC.yellow,
+              side: const BorderSide(color: TC.black2),
+            ),
+            segments: const [
+              ButtonSegment(
+                  value: OrderKind.parcel,
+                  icon: Icon(Icons.inventory_2_outlined),
+                  label: Text('بعث حاجة')),
+              ButtonSegment(
+                  value: OrderKind.errand,
+                  icon: Icon(Icons.shopping_bag_outlined),
+                  label: Text('شري وجيب')),
+            ],
+            selected: {_kind},
+            onSelectionChanged: (v) => _setKind(v.first),
+          ),
+        ),
         Expanded(
           child: Stack(children: [
             TaxiMap(
               controller: _map,
-              center: _pickup ?? defaultCenter,
+              center: _me ?? defaultCenter,
               onTap: _onTap,
               pins: [
-                if (_pickup != null) MapPin(_pickup!, Icons.person_pin_circle, TC.black),
-                if (_dest != null) MapPin(_dest!, Icons.flag, TC.red),
+                if (_from != null)
+                  MapPin(_from!, errand ? Icons.storefront : Icons.inventory_2, TC.black),
+                if (_to != null) MapPin(_to!, Icons.flag, TC.red),
               ],
             ),
             Positioned(
-              top: 12,
-              left: 12,
-              right: 12,
+              top: 10,
+              left: 10,
+              right: 10,
               child: Panel(
                 margin: EdgeInsets.zero,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                child: Row(children: [
-                  Icon(_choosingPickup ? Icons.person_pin_circle : Icons.touch_app,
-                      color: TC.yellowDark),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      _choosingPickup
-                          ? 'نزّل على الكارطة وين انت توا'
-                          : (_dest == null
-                              ? 'اكتب لوين ماشي تحت، ولا نزّل على الكارطة'
-                              : 'تنجم تكتب إسم بلاصة أخرى ولا تنزّل على الكارطة'),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  TextField(
+                    controller: _query,
+                    textInputAction: TextInputAction.search,
+                    onChanged: _onTyped,
+                    onSubmitted: (q) {
+                      _debounce?.cancel();
+                      if (q.trim().length >= 2) _search(q);
+                    },
+                    decoration: InputDecoration(
+                      isDense: true,
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: 'لوّج على $targetLabel، ولا نزّل على الكارطة',
+                      suffixIcon: _searching
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2)),
+                            )
+                          : null,
                     ),
                   ),
+                  if (_results.isNotEmpty)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 220),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.only(top: 6),
+                        itemCount: _results.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (_, i) {
+                          final r = _results[i];
+                          final d = _me == null ? null : roadKm(_me!, r.point);
+                          return ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.place_outlined, color: TC.red),
+                            title: Text(r.name,
+                                style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle:
+                                Text(r.detail, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            trailing: d == null ? null : Text('$d كم'),
+                            onTap: () => _pickResult(r),
+                          );
+                        },
+                      ),
+                    ),
                 ]),
               ),
             ),
@@ -589,90 +741,29 @@ class _BookingScreenState extends State<BookingScreen> {
         ),
         Container(
           color: Colors.white,
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 14 + MediaQuery.of(context).padding.bottom),
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              const Icon(Icons.person_pin_circle, color: TC.black),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _pickupNote,
-                  decoration: const InputDecoration(
-                      isDense: true, hintText: 'من وين؟ (مثلا: قدّام الجامع)'),
-                ),
-              ),
-              TextButton(
-                onPressed: () => setState(() => _choosingPickup = true),
-                child: const Text('بدّل'),
-              ),
-            ]),
+            _pointRow(
+                t: _Target.from,
+                icon: errand ? Icons.storefront : Icons.inventory_2,
+                color: TC.black,
+                hint: fromHint,
+                note: _fromNote,
+                set: _from != null),
             const SizedBox(height: 8),
-            if (_results.isNotEmpty)
-              Container(
-                constraints: const BoxConstraints(maxHeight: 230),
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: TC.line),
-                ),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero,
-                  itemCount: _results.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (_, i) {
-                    final r = _results[i];
-                    final km = _pickup == null ? null : roadKm(_pickup!, r.point);
-                    return ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.place_outlined, color: TC.red),
-                      title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(r.detail, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      trailing: km == null ? null : Text('$km كم'),
-                      onTap: () => _pickResult(r),
-                    );
-                  },
-                ),
-              ),
-            Row(children: [
-              const Icon(Icons.flag, color: TC.red),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _destNote,
-                  textInputAction: TextInputAction.search,
-                  onChanged: _onDestTyped,
-                  onSubmitted: (q) {
-                    _debounce?.cancel();
-                    if (q.trim().length >= 2) _search(q);
-                  },
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: 'لوين؟ اكتب إسم البلاصة ولا نزّل على الكارطة',
-                    suffixIcon: _searching
-                        ? const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2)),
-                          )
-                        : IconButton(
-                            tooltip: 'لوّج',
-                            icon: const Icon(Icons.search),
-                            onPressed: () => _search(_destNote.text),
-                          ),
-                  ),
-                ),
-              ),
-            ]),
-            const SizedBox(height: 12),
-            if (_dest != null)
+            _pointRow(
+                t: _Target.to,
+                icon: Icons.flag,
+                color: TC.red,
+                hint: toHint,
+                note: _toNote,
+                set: _to != null),
+            const SizedBox(height: 10),
+            if (ready)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: Row(children: [
-                  Text('تقريبا $km كم', style: const TextStyle(color: TC.muted)),
+                  Text('تقريبا $km كم · التوصيل', style: const TextStyle(color: TC.muted)),
                   const Spacer(),
                   Text(money(price),
                       style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
@@ -683,19 +774,142 @@ class _BookingScreenState extends State<BookingScreen> {
                   backgroundColor: TC.yellow,
                   foregroundColor: TC.black,
                   minimumSize: const Size.fromHeight(54)),
-              onPressed: (_pickup == null || _dest == null || _sending)
-                  ? null
-                  : () => _request(app, km, price),
-              icon: const Icon(Icons.two_wheeler),
-              label: Text(_sending
-                  ? 'لحظة…'
-                  : (_dest == null ? 'اختار وين ماشي على الكارطة' : 'اطلب موتو · ${money(price)}')),
+              onPressed: ready ? () => _continue(app, km, price) : null,
+              icon: const Icon(Icons.delivery_dining),
+              label: Text(ready
+                  ? 'كمّل · ${money(price)}'
+                  : 'حدّد ${_from == null ? fromHint.replaceAll('؟', '') : toHint.replaceAll('؟', '')}'),
             ),
             const SizedBox(height: 4),
-            const Text('الخلاص كاش للشوفور', style: TextStyle(color: TC.muted, fontSize: 12)),
+            Text(
+                errand
+                    ? 'تخلّص الليفرور كاش: السلعة + التوصيل'
+                    : 'الخلاص كاش للليفرور',
+                style: const TextStyle(color: TC.muted, fontSize: 12)),
           ]),
         ),
       ]),
+    );
+  }
+}
+
+class _Details {
+  final String item;
+  final String recipientName;
+  final String recipientPhone;
+  final double? budget;
+  const _Details(this.item, this.recipientName, this.recipientPhone, this.budget);
+}
+
+/// Ce qu'il faut transporter ou acheter, avant d'envoyer la demande.
+class _DetailsSheet extends StatefulWidget {
+  final OrderKind kind;
+  final double price;
+  const _DetailsSheet({required this.kind, required this.price});
+  @override
+  State<_DetailsSheet> createState() => _DetailsSheetState();
+}
+
+class _DetailsSheetState extends State<_DetailsSheet> {
+  final _form = GlobalKey<FormState>();
+  final _item = TextEditingController();
+  final _rName = TextEditingController();
+  final _rPhone = TextEditingController();
+  final _budget = TextEditingController();
+
+  @override
+  void dispose() {
+    for (final c in [_item, _rName, _rPhone, _budget]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final errand = widget.kind == OrderKind.errand;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+      child: Form(
+        key: _form,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(errand ? 'شنوة نشريولك؟' : 'شنوة نوصّلو؟',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _item,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  hintText: errand
+                      ? 'مثلا: 2 خبز، حليب، دواء (ورقة الطبيب عند الليفرور)…'
+                      : 'مثلا: ظرف أوراق، مفاتيح، كرتونة صغيرة…',
+                ),
+                validator: (v) => (v == null || v.trim().length < 3) ? 'اكتب شنوة' : null,
+              ),
+              const SizedBox(height: 12),
+              if (errand)
+                TextFormField(
+                  controller: _budget,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'أقصى ما تحب تصرف على السلعة',
+                    suffixText: 'د.ت',
+                    helperText: 'الليفرور يخلّص من جيبو، وانت ترجّعلو كي يوصل',
+                  ),
+                  validator: (v) {
+                    final n = double.tryParse((v ?? '').trim().replaceAll(',', '.'));
+                    return (n == null || n <= 0) ? 'اكتب مبلغ' : null;
+                  },
+                )
+              else ...[
+                const Text('شكون يستلمها؟ (فرّغها إذا انت)',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _rName,
+                  decoration: const InputDecoration(labelText: 'إسم اللي يستلم'),
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _rPhone,
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(labelText: 'تليفونو'),
+                ),
+              ],
+              const SizedBox(height: 10),
+              const Text(
+                'ممنوع: أشخاص، فلوس كاش، سلاح، مواد خطيرة ولا ممنوعة، وحيوانات.',
+                style: TextStyle(color: TC.red, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                    backgroundColor: TC.yellow,
+                    foregroundColor: TC.black,
+                    minimumSize: const Size.fromHeight(54)),
+                onPressed: () {
+                  if (!_form.currentState!.validate()) return;
+                  Navigator.pop(
+                    context,
+                    _Details(
+                      _item.text.trim(),
+                      _rName.text.trim(),
+                      _rPhone.text.trim(),
+                      errand ? double.tryParse(_budget.text.trim().replaceAll(',', '.')) : null,
+                    ),
+                  );
+                },
+                child: Text('اطلب ليفرور · ${money(widget.price)}'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -742,9 +956,12 @@ class _RideScreenState extends State<RideScreen> {
     if (old.ride.id == r.id && old.ride.status != r.status) {
       switch (r.status) {
         case RideStatus.accepted:
-          Notifier.show('الشوفور جاي ليك 🏍️', '${r.driverName ?? ''} قبل الكورسة متاعك.');
-        case RideStatus.arrived:
-          Notifier.show('الشوفور وصل', '${r.driverName ?? ''} يستنّى فيك.');
+          Notifier.show('ليفرور قبل الكوموند 🏍️', '${r.driverName ?? ''} ماشي ${r.kind == OrderKind.errand ? 'يشري' : 'ياخذ الحاجة'}.');
+        case RideStatus.started:
+          Notifier.show('الكوموند في الطريق ليك',
+              r.kind == OrderKind.errand && r.itemsCost != null
+                  ? 'السلعة ${money(r.itemsCost!)} + التوصيل ${money(r.price)}'
+                  : '${r.driverName ?? 'الليفرور'} جاي.');
         default:
           break;
       }
@@ -758,7 +975,7 @@ class _RideScreenState extends State<RideScreen> {
     final r = ride;
     final canCancel = r.status == RideStatus.requested || r.status == RideStatus.accepted;
     return Scaffold(
-      appBar: AppBar(title: Text('كورسة #${r.shortId}')),
+      appBar: AppBar(title: Text('كوموند #${r.shortId}')),
       body: Column(children: [
         Expanded(
           child: TaxiMap(
@@ -766,7 +983,8 @@ class _RideScreenState extends State<RideScreen> {
             center: r.driverPos ?? r.pickup,
             zoom: 14,
             pins: [
-              MapPin(r.pickup, Icons.person_pin_circle, TC.black),
+              MapPin(r.pickup,
+                  r.kind == OrderKind.errand ? Icons.storefront : Icons.inventory_2, TC.black),
               MapPin(r.dest, Icons.flag, TC.red),
               if (r.driverPos != null) MapPin(r.driverPos!, Icons.two_wheeler, TC.yellowDark),
             ],
@@ -774,6 +992,8 @@ class _RideScreenState extends State<RideScreen> {
         ),
         Container(
           color: Colors.white,
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.6),
+          child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).padding.bottom),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
@@ -796,30 +1016,46 @@ class _RideScreenState extends State<RideScreen> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(r.driverName!, style: const TextStyle(fontWeight: FontWeight.w800)),
                       PhoneLine(phone: r.driverPhone ?? ''),
-                      Text(r.driverRating == null ? 'شوفور جديد' : '★ ${r.driverRating}',
+                      Text(r.driverRating == null ? 'ليفرور جديد' : '★ ${r.driverRating}',
                           style: const TextStyle(color: TC.yellowDark, fontWeight: FontWeight.w700)),
                       Text('موتو: ${r.driverPlate ?? ''}',
                           textDirection: TextDirection.rtl,
                           style: const TextStyle(color: TC.muted, fontSize: 13)),
                     ]),
                   ),
-                  CallButton(phone: r.driverPhone ?? '', tooltip: 'كلّم الشوفور'),
+                  CallButton(phone: r.driverPhone ?? '', tooltip: 'كلّم الليفرور'),
                 ]),
               ),
+            Text('${r.kind.label}: ${r.item}', style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+                '${r.pickupLabel.isEmpty ? 'على الكارطة' : r.pickupLabel} ← ${r.destLabel.isEmpty ? 'على الكارطة' : r.destLabel} · ${r.distanceKm} كم',
+                style: const TextStyle(color: TC.muted, fontSize: 13)),
+            const SizedBox(height: 8),
             Row(children: [
-              Expanded(
-                child: Text(
-                    '${r.destLabel.isEmpty ? 'الوجهة على الكارطة' : r.destLabel} · ${r.distanceKm} كم',
-                    style: const TextStyle(color: TC.muted)),
-              ),
-              Text(money(r.price), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              const Expanded(child: Text('التوصيل')),
+              Text(money(r.price), style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+            if (r.kind == OrderKind.errand)
+              Row(children: [
+                const Expanded(child: Text('السلعة')),
+                Text(
+                    r.itemsCost != null
+                        ? money(r.itemsCost!)
+                        : 'حتى ${money(r.budget ?? 0)} (يتحدّد كي يشري)',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
+            Row(children: [
+              const Expanded(
+                  child: Text('تخلّص كاش', style: TextStyle(fontWeight: FontWeight.w800))),
+              Text(money(r.totalToPay),
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
             ]),
             if (canCancel) ...[
               const SizedBox(height: 12),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(foregroundColor: TC.red),
                 onPressed: () async {
-                  if (await confirm(context, 'تلغي الكورسة؟', yes: 'إيه، ألغي')) {
+                  if (await confirm(context, 'تلغي الكوموند؟', yes: 'إيه، ألغي')) {
                     await app.repo.cancelRide(r.id, 'client');
                   }
                 },
@@ -827,6 +1063,7 @@ class _RideScreenState extends State<RideScreen> {
               ),
             ],
           ]),
+          ),
         ),
       ]),
     );
@@ -840,19 +1077,21 @@ class HistoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('كورساتي')),
+      appBar: AppBar(title: const Text('كومونداتي')),
       body: rides.isEmpty
-          ? const EmptyState(icon: Icons.history, text: 'مازلت ما عملت حتى كورسة.')
+          ? const EmptyState(icon: Icons.history, text: 'مازلت ما عملت حتى كوموند.')
           : ListView(padding: const EdgeInsets.all(16), children: [
               for (final r in rides)
                 Panel(
                   child: Row(children: [
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(r.destLabel.isEmpty ? 'كورسة #${r.shortId}' : r.destLabel,
+                        Text('${r.kind.label}: ${r.item.isEmpty ? '#${r.shortId}' : r.item}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w700)),
                         Text(
-                            '${r.createdAt.day}/${r.createdAt.month} · ${r.distanceKm} كم · ${money(r.price)}',
+                            '${r.createdAt.day}/${r.createdAt.month} · ${r.distanceKm} كم · ${money(r.totalToPay)}',
                             style: const TextStyle(color: TC.muted, fontSize: 13)),
                       ]),
                     ),
@@ -898,11 +1137,11 @@ class _RateScreenState extends State<RateScreen> {
     final r = widget.ride;
     final app = context.read<TaxiApp>();
     return Scaffold(
-      appBar: AppBar(title: const Text('وصلت بالسلامة 🎉')),
+      appBar: AppBar(title: const Text('وصلتك الكوموند 🎉')),
       body: ListView(padding: const EdgeInsets.all(24), children: [
-        Text('خلّص ${money(r.price)} للشوفور', style: Theme.of(context).textTheme.titleLarge),
+        Text('خلّص ${money(r.totalToPay)} للليفرور', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 24),
-        Text('كيفاش كانت الكورسة مع ${r.driverName ?? 'الشوفور'}؟',
+        Text('كيفاش كان التوصيل مع ${r.driverName ?? 'الليفرور'}؟',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
         Directionality(
@@ -922,7 +1161,7 @@ class _RateScreenState extends State<RateScreen> {
         TextField(
           controller: _comment,
           maxLines: 3,
-          decoration: const InputDecoration(hintText: 'كلمة للشوفور ولا لينا (اختياري)'),
+          decoration: const InputDecoration(hintText: 'كلمة للليفرور ولا لينا (اختياري)'),
         ),
         const SizedBox(height: 20),
         FilledButton(

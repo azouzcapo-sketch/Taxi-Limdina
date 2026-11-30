@@ -1,12 +1,12 @@
-# Taxi Limdina
+# Limdina Express
 
-Taxi moto en 3 applications Android séparées (interface en arabe tunisien) :
+Livraison à moto (colis et achats) en 3 applications Android séparées (interface en arabe tunisien) :
 
 | Dossier | Application | Rôle |
 |---|---|---|
-| `client_app` | **Taxi Limdina** | choisir la destination sur la carte, voir le prix, demander une moto, suivre le chauffeur, l'appeler |
-| `driver_app` | **Taxi Limdina Chauffeur** | inscription (validée par l'admin), en ligne / hors ligne, accepter une course, étapes de la course, gains du jour |
-| `admin_app` | **Taxi Limdina Admin** | valider / bloquer les chauffeurs, toutes les courses, statistiques, tarifs, commission, code admin |
+| `client_app` | **Limdina Express** | envoyer un colis ou faire acheter quelque chose, voir le prix, suivre le livreur, l'appeler |
+| `driver_app` | **Limdina Express Livreur** | inscription (validée par l'admin), en ligne / hors ligne, accepter une course, étapes de la course, gains du jour |
+| `admin_app` | **Limdina Express Admin** | valider / bloquer les chauffeurs, toutes les courses, statistiques, tarifs, commission, code admin |
 
 `core` contient le code commun (Firebase, modèles, carte OpenStreetMap, thème).
 
@@ -19,7 +19,7 @@ Chaque envoi sur GitHub fabrique les 3 APK (onglet **Actions** → dernier run �
 
 ## Firebase
 
-Projet Firebase propre à Taxi Limdina. Remplir `TaxiFirebase` dans `core/lib/src/config.dart`
+Projet Firebase propre à Limdina Express. Remplir `TaxiFirebase` dans `core/lib/src/config.dart`
 avec les valeurs de `google-services.json`, activer **Authentication → Anonyme** et créer **Firestore**.
 Règles minimales : lecture / écriture pour les utilisateurs connectés.
 
@@ -27,8 +27,8 @@ Règles minimales : lecture / écriture pour les utilisateurs connectés.
 
 `firestore.rules` : chaque rôle ne lit et ne modifie que ce qui le concerne
 (client : ses courses ; chauffeur validé : demandes libres et ses courses ; admin : tout).
-Le code admin est dans `tl_secret/admin`, illisible par les applications client et chauffeur.
-Avant de publier les règles : ouvrir l'app Admin v1.1.0 → الأسوام → سجّل (crée `tl_secret/admin`).
+Le code admin est dans `le_secret/admin`, illisible par les applications client et chauffeur.
+Avant de publier les règles : ouvrir l'app Admin v1.1.0 → الأسوام → سجّل (crée `le_secret/admin`).
 
 ## Notifications
 
