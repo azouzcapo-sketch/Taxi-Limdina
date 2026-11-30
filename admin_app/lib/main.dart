@@ -333,6 +333,26 @@ class _Clients extends StatefulWidget {
 class _ClientsState extends State<_Clients> {
   String _q = '';
 
+  Future<void> _act(BuildContext context, Client c, String v) async {
+    final repo = context.read<TaxiApp>().repo;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (v == 'block') {
+        await repo.setClientBlocked(c.id, !c.blocked);
+      } else if (v == 'delete') {
+        final ok = await confirm(context, 'تفسخ الكونت متاع ${c.name}؟',
+            body: 'ما عادش ينجم يستعمل الـapplication. الكورسات القدم يقعدو في الإحصائيات.\n'
+                'باش تفسخ الإيمايل متاعو بالكل: Firebase ← Authentication ← Utilisateurs.',
+            yes: 'فسّخ');
+        if (!ok) return;
+        await repo.deleteClient(c.id);
+        messenger.showSnackBar(SnackBar(content: Text('تفسخ ${c.name}')));
+      }
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('ما تعدّاش. عاود.')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final q = _q.trim().toLowerCase();
@@ -375,8 +395,23 @@ class _ClientsState extends State<_Clients> {
                     child: Row(children: [
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(c.name.isEmpty ? '—' : c.name,
-                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          Row(children: [
+                            Flexible(
+                              child: Text(c.name.isEmpty ? '—' : c.name,
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                            ),
+                            if (c.blocked) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                    color: TC.redSoft, borderRadius: BorderRadius.circular(20)),
+                                child: const Text('موقوف',
+                                    style: TextStyle(
+                                        color: TC.red, fontSize: 12, fontWeight: FontWeight.w700)),
+                              ),
+                            ],
+                          ]),
                           PhoneLine(phone: c.phone),
                           if (c.email.isNotEmpty)
                             Text(c.email,
@@ -387,7 +422,20 @@ class _ClientsState extends State<_Clients> {
                               style: const TextStyle(fontSize: 12, color: TC.muted)),
                         ]),
                       ),
-                      CallButton(phone: c.phone, tooltip: 'كلّم الحريف'),
+                      Column(children: [
+                        CallButton(phone: c.phone, tooltip: 'كلّم الحريف'),
+                        PopupMenuButton<String>(
+                          tooltip: 'أكثر',
+                          onSelected: (v) => _act(context, c, v),
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                                value: 'block', child: Text(c.blocked ? 'رجّعو يخدم' : 'وقّفو')),
+                            const PopupMenuItem(
+                                value: 'delete',
+                                child: Text('فسّخ الكونت', style: TextStyle(color: TC.red))),
+                          ],
+                        ),
+                      ]),
                     ]),
                   ),
               ]),
@@ -541,6 +589,17 @@ class _DriversState extends State<_Drivers> {
                   child: const Text('وقّفو'),
                 ),
               ],
+              IconButton(
+                tooltip: 'فسّخ الشوفور',
+                icon: const Icon(Icons.delete_outline, color: TC.red),
+                onPressed: () async {
+                  if (await confirm(context, 'تفسخ ${d.name}؟',
+                      body: 'يتفسخ من القائمة. كان يحب يرجع لازم يعاود يتسجّل وتقبلو. كورساتو القدم يقعدو في الحسابات.',
+                      yes: 'فسّخ')) {
+                    await app.repo.deleteDriver(d.id);
+                  }
+                },
+              ),
             ]),
           ]),
         ),

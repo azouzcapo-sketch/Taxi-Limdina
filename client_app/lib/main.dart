@@ -20,6 +20,63 @@ class ClientRoot extends StatelessWidget {
     final app = context.watch<TaxiApp>();
     if (app.uid.isEmpty) return const ClientLogin();
     if (app.local['uid'] != app.uid) return _ProfileLoader(uid: app.uid);
+    return StreamBuilder<Client?>(
+      stream: app.repo.watchClient(app.uid),
+      builder: (context, cs) {
+        if (cs.hasData || cs.connectionState == ConnectionState.active) {
+          final me = cs.data;
+          if (me == null || me.blocked) return _Blocked(deleted: me == null);
+        }
+        return _ClientRides(app: app);
+      },
+    );
+  }
+}
+
+class _Blocked extends StatelessWidget {
+  final bool deleted;
+  const _Blocked({required this.deleted});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.read<TaxiApp>();
+    return Scaffold(
+      backgroundColor: TC.black,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const Icon(Icons.block, color: TC.yellow, size: 64),
+            const SizedBox(height: 16),
+            Text(deleted ? 'الكونت هذا تفسخ' : 'الكونت متاعك موقوف',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            const Text('اتّصل بـTaxi Limdina إذا تحب تفهم علاش.',
+                textAlign: TextAlign.center, style: TextStyle(color: TC.onDarkMuted)),
+            const SizedBox(height: 24),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: TC.yellow, foregroundColor: TC.black),
+              onPressed: () async {
+                await app.repo.signOut();
+                await app.clearLocal();
+                app.setUid('');
+              },
+              child: const Text('اخرج'),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ClientRides extends StatelessWidget {
+  final TaxiApp app;
+  const _ClientRides({required this.app});
+
+  @override
+  Widget build(BuildContext context) {
     return StreamBuilder<List<Ride>>(
       stream: app.repo.watchClientRides(app.uid),
       builder: (context, snap) {

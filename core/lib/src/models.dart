@@ -62,12 +62,14 @@ class Client {
   final String phone;
   final String email;
   final DateTime createdAt;
+  final bool blocked;
   const Client({
     required this.id,
     required this.name,
     required this.phone,
     required this.email,
     required this.createdAt,
+    this.blocked = false,
   });
 
   static Client fromMap(String id, Map<String, dynamic> m) => Client(
@@ -76,6 +78,7 @@ class Client {
         phone: '${m['phone'] ?? ''}',
         email: '${m['email'] ?? ''}',
         createdAt: DateTime.fromMillisecondsSinceEpoch((m['createdAtMs'] as num?)?.toInt() ?? 0),
+        blocked: m['blocked'] == true,
       );
 }
 

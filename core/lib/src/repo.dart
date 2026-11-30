@@ -115,6 +115,19 @@ class TaxiRepo {
       q.docs.map((d) => Client.fromMap(d.id, d.data())).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
 
+  /// null = compte supprimé par l'admin.
+  Stream<Client?> watchClient(String id) => _c('clients').doc(id).snapshots().map(
+      (d) => d.data() == null ? null : Client.fromMap(d.id, d.data()!));
+
+  Future<void> setClientBlocked(String id, bool blocked) =>
+      _c('clients').doc(id).update({'blocked': blocked});
+
+  /// Supprime le profil : le client ne peut plus utiliser l'application.
+  /// (Son e-mail reste dans Firebase Authentication tant qu'on ne l'y supprime pas.)
+  Future<void> deleteClient(String id) => _c('clients').doc(id).delete();
+
+  Future<void> deleteDriver(String id) => _c('drivers').doc(id).delete();
+
   Stream<List<Driver>> watchDrivers() => _c('drivers').snapshots().map((q) =>
       q.docs.map((d) => Driver.fromMap(d.id, d.data())).toList()
         ..sort((a, b) => a.status.index.compareTo(b.status.index)));
