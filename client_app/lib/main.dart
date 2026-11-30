@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
@@ -128,6 +129,11 @@ class _BookingScreenState extends State<BookingScreen> {
   bool _locating = true;
   bool _choosingPickup = false;
   bool _sending = false;
+  List<Place> _results = const [];
+  bool _searching = false;
+  Timer? _debounce;
+  int _searchSeq = 0;
+  bool _destTyped = false;
 
   @override
   void initState() {
@@ -137,9 +143,53 @@ class _BookingScreenState extends State<BookingScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _pickupNote.dispose();
     _destNote.dispose();
     super.dispose();
+  }
+
+  void _moveTo(GeoPoint2 p, [double zoom = 15]) {
+    try {
+      _map.move(ll(p), zoom);
+    } catch (_) {}
+  }
+
+  /// Recherche pendant la frappe (après une petite pause).
+  void _onDestTyped(String q) {
+    _destTyped = true;
+    _debounce?.cancel();
+    if (q.trim().length < 3) {
+      setState(() => _results = const []);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 800), () => _search(q));
+  }
+
+  Future<void> _search(String q) async {
+    final seq = ++_searchSeq;
+    setState(() => _searching = true);
+    final r = await searchPlaces(q, near: _pickup);
+    if (!mounted || seq != _searchSeq) return;
+    setState(() {
+      _searching = false;
+      _results = r;
+    });
+    if (r.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('ما لقيناش البلاصة هاذي. جرّب إسم آخر، ولا نزّل عليها في الكارطة.')));
+    }
+  }
+
+  void _pickResult(Place p) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _dest = p.point;
+      _destNote.text = p.name;
+      _destTyped = true;
+      _results = const [];
+    });
+    _moveTo(p.point, 15);
   }
 
   Future<void> _locate() async {
@@ -153,21 +203,36 @@ class _BookingScreenState extends State<BookingScreen> {
     try {
       _map.move(ll(_pickup!), 15);
     } catch (_) {}
+    if (_pickupNote.text.isEmpty && p != null) {
+      final name = await placeName(p);
+      if (mounted && name != null && _pickupNote.text.isEmpty) _pickupNote.text = name;
+    }
     if (p == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('ما لقيناش البلاصة متاعك. فعّل الـGPS، ولا نزّل على "بدّل" وحطّها بيدك.')));
     }
   }
 
-  void _onTap(GeoPoint2 p) {
+  Future<void> _onTap(GeoPoint2 p) async {
+    final forPickup = _choosingPickup;
     setState(() {
-      if (_choosingPickup) {
+      _results = const [];
+      if (forPickup) {
         _pickup = p;
         _choosingPickup = false;
       } else {
         _dest = p;
+        _destTyped = false;
       }
     });
+    // Nom de l'endroit touché, pour que le chauffeur sache où aller.
+    final name = await placeName(p);
+    if (!mounted || name == null) return;
+    if (forPickup) {
+      _pickupNote.text = name;
+    } else if (!_destTyped) {
+      _destNote.text = name;
+    }
   }
 
   Future<void> _request(TaxiApp app, double km, double price) async {
@@ -247,8 +312,8 @@ class _BookingScreenState extends State<BookingScreen> {
                       _choosingPickup
                           ? 'نزّل على الكارطة وين انت توا'
                           : (_dest == null
-                              ? 'نزّل على الكارطة وين ماشي'
-                              : 'تنجم تنزّل مرة أخرى باش تبدّل البلاصة'),
+                              ? 'اكتب لوين ماشي تحت، ولا نزّل على الكارطة'
+                              : 'تنجم تكتب إسم بلاصة أخرى ولا تنزّل على الكارطة'),
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -292,13 +357,63 @@ class _BookingScreenState extends State<BookingScreen> {
               ),
             ]),
             const SizedBox(height: 8),
+            if (_results.isNotEmpty)
+              Container(
+                constraints: const BoxConstraints(maxHeight: 230),
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: TC.line),
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: _results.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (_, i) {
+                    final r = _results[i];
+                    final km = _pickup == null ? null : roadKm(_pickup!, r.point);
+                    return ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.place_outlined, color: TC.red),
+                      title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(r.detail, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: km == null ? null : Text('$km كم'),
+                      onTap: () => _pickResult(r),
+                    );
+                  },
+                ),
+              ),
             Row(children: [
               const Icon(Icons.flag, color: TC.red),
               const SizedBox(width: 8),
               Expanded(
                 child: TextField(
                   controller: _destNote,
-                  decoration: const InputDecoration(isDense: true, hintText: 'لوين؟ (إسم البلاصة)'),
+                  textInputAction: TextInputAction.search,
+                  onChanged: _onDestTyped,
+                  onSubmitted: (q) {
+                    _debounce?.cancel();
+                    if (q.trim().length >= 2) _search(q);
+                  },
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'لوين؟ اكتب إسم البلاصة ولا نزّل على الكارطة',
+                    suffixIcon: _searching
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2)),
+                          )
+                        : IconButton(
+                            tooltip: 'لوّج',
+                            icon: const Icon(Icons.search),
+                            onPressed: () => _search(_destNote.text),
+                          ),
+                  ),
                 ),
               ),
             ]),

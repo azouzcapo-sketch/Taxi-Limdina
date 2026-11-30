@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:geolocator/geolocator.dart';
 import 'config.dart';
@@ -37,3 +39,86 @@ Future<GeoPoint2?> currentPosition() async {
 }
 
 const defaultCenter = GeoPoint2(TaxiConfig.defaultLat, TaxiConfig.defaultLng);
+
+/// Un lieu trouvé par la recherche.
+class Place {
+  final String name;
+  final String detail;
+  final GeoPoint2 point;
+  const Place(this.name, this.detail, this.point);
+}
+
+const _ua = 'TaxiLimdina/1.0 (application de taxi moto, Tunisie)';
+
+Future<Object?> _getJson(Uri uri) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  try {
+    final req = await client.getUrl(uri);
+    req.headers.set(HttpHeaders.userAgentHeader, _ua);
+    req.headers.set(HttpHeaders.acceptLanguageHeader, 'ar,fr');
+    final res = await req.close().timeout(const Duration(seconds: 10));
+    if (res.statusCode != 200) return null;
+    final body = await res.transform(utf8.decoder).join();
+    return jsonDecode(body);
+  } catch (_) {
+    return null;
+  } finally {
+    client.close();
+  }
+}
+
+/// Recherche d'adresses et de lieux (OpenStreetMap / Nominatim, gratuit).
+/// Les résultats proches de [near] passent en premier.
+Future<List<Place>> searchPlaces(String query, {GeoPoint2? near}) async {
+  final q = query.trim();
+  if (q.length < 2) return const [];
+  final params = {
+    'q': q,
+    'format': 'jsonv2',
+    'limit': '8',
+    'countrycodes': 'tn',
+    'addressdetails': '0',
+  };
+  if (near != null) {
+    // Zone d'environ 40 km autour du client, sans exclure le reste.
+    params['viewbox'] =
+        '${near.lng - 0.4},${near.lat + 0.4},${near.lng + 0.4},${near.lat - 0.4}';
+  }
+  final data = await _getJson(Uri.https('nominatim.openstreetmap.org', '/search', params));
+  if (data is! List) return const [];
+  final out = <Place>[];
+  for (final e in data) {
+    if (e is! Map) continue;
+    final lat = double.tryParse('${e['lat']}');
+    final lng = double.tryParse('${e['lon']}');
+    if (lat == null || lng == null) continue;
+    final full = '${e['display_name'] ?? ''}';
+    final parts = full.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    final name = '${e['name'] ?? ''}'.isNotEmpty ? '${e['name']}' : (parts.isEmpty ? q : parts.first);
+    final detail = parts.skip(1).take(3).join('، ');
+    out.add(Place(name, detail, GeoPoint2(lat, lng)));
+  }
+  if (near != null) {
+    out.sort((a, b) => roadKm(near, a.point).compareTo(roadKm(near, b.point)));
+  }
+  return out;
+}
+
+/// Nom court d'un point de la carte (quartier, rue…), ou null.
+Future<String?> placeName(GeoPoint2 p) async {
+  final data = await _getJson(Uri.https('nominatim.openstreetmap.org', '/reverse', {
+    'lat': '${p.lat}',
+    'lon': '${p.lng}',
+    'format': 'jsonv2',
+    'zoom': '17',
+  }));
+  if (data is! Map) return null;
+  final name = '${data['name'] ?? ''}';
+  final parts = '${data['display_name'] ?? ''}'
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+  if (name.isNotEmpty) return parts.length > 1 ? '$name، ${parts[1]}' : name;
+  return parts.isEmpty ? null : parts.take(2).join('، ');
+}
