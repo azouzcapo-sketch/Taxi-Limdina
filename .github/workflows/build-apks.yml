@@ -63,5 +63,5 @@ jobs:
           while IFS= read -r line; do echo "::error::${line:0:400}"; done < errors.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: limdina-express-${{ matrix.app }}-v2.2.0
+          name: limdina-express-${{ matrix.app }}-v2.3.0
           path: ${{ matrix.app }}_app/build/app/outputs/flutter-apk/app-release.apk

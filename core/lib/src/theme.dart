@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'i18n.dart';
 
 class TC {
   static const black = Color(0xFF111214);
@@ -82,4 +83,4 @@ ThemeData taxiTheme() {
 }
 
 /// 4.5 → « 4,500 د.ت »
-String money(double v) => '${v.toStringAsFixed(3).replaceAll('.', ',')} د.ت';
+String money(double v) => tr('${v.toStringAsFixed(3).replaceAll('.', ',')} د.ت', '${v.toStringAsFixed(3).replaceAll('.', ',')} DT');

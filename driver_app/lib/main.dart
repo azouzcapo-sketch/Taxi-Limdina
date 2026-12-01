@@ -6,11 +6,11 @@ import 'package:tl_core/tl_core.dart';
 Future<void> main() => runTaxiApp(
       title: 'Limdina Express Livreur',
       prefsKey: 'tl_driver',
-      home: const DriverRoot(),
+      home: DriverRoot(),
     );
 
 class DriverRoot extends StatelessWidget {
-  const DriverRoot({super.key});
+  DriverRoot({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -19,22 +19,22 @@ class DriverRoot extends StatelessWidget {
       stream: app.repo.watchDriver(app.uid),
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
-          return const Scaffold(
+          return Scaffold(
             backgroundColor: TC.black,
             body: Center(child: CircularProgressIndicator(color: TC.yellow)),
           );
         }
         final d = snap.data;
-        if (d == null) return const DriverSignup();
+        if (d == null) return DriverSignup();
         return switch (d.status) {
-          DriverStatus.pending => const _WaitScreen(
+          DriverStatus.pending => _WaitScreen(
               icon: Icons.hourglass_top,
-              title: 'التسجيل متاعك وصل ✓',
-              text: 'الـAdmin باش يثبّت فيه ويقبلك. كي يقبلك تتحلّك الخدمة وحدها هوني.'),
-          DriverStatus.blocked => const _WaitScreen(
+              title: tr('التسجيل متاعك وصل ✓', 'Inscription envoyée ✓'),
+              text: tr('الـAdmin باش يثبّت فيه ويقبلك. كي يقبلك تتحلّك الخدمة وحدها هوني.', 'L’Admin va vérifier et te valider. Une fois validé, ton espace s’ouvre ici automatiquement.')),
+          DriverStatus.blocked => _WaitScreen(
               icon: Icons.block,
-              title: 'الكونت متاعك موقوف',
-              text: 'اتّصل بالـAdmin متاع Limdina Express.'),
+              title: tr('الكونت متاعك موقوف', 'Ton compte est bloqué'),
+              text: tr('اتّصل بالـAdmin متاع Limdina Express.', 'Contacte l’Admin de Limdina Express.')),
           DriverStatus.approved => DriverHome(driver: d),
         };
       },
@@ -46,30 +46,31 @@ class _WaitScreen extends StatelessWidget {
   final IconData icon;
   final String title;
   final String text;
-  const _WaitScreen({required this.icon, required this.title, required this.text});
+  _WaitScreen({required this.icon, required this.title, required this.text});
 
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: TC.black,
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(28),
+            padding: EdgeInsets.all(28),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              LangButton(color: TC.yellow),
               Icon(icon, color: TC.yellow, size: 64),
-              const SizedBox(height: 18),
+              SizedBox(height: 18),
               Text(title,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Text(text,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: TC.onDarkMuted, fontSize: 15)),
-              const SizedBox(height: 24),
+                  style: TextStyle(color: TC.onDarkMuted, fontSize: 15)),
+              SizedBox(height: 24),
               TextButton(
                 onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const DriverSignup(editing: true))),
-                child: const Text('بدّل المعلومات متاعي', style: TextStyle(color: TC.yellow)),
+                    MaterialPageRoute(builder: (_) => DriverSignup(editing: true))),
+                child: Text(tr('بدّل المعلومات متاعي', 'Modifier mes informations'), style: TextStyle(color: TC.yellow)),
               ),
             ]),
           ),
@@ -81,7 +82,7 @@ class _WaitScreen extends StatelessWidget {
 
 class DriverSignup extends StatefulWidget {
   final bool editing;
-  const DriverSignup({super.key, this.editing = false});
+  DriverSignup({super.key, this.editing = false});
   @override
   State<DriverSignup> createState() => _DriverSignupState();
 }
@@ -130,7 +131,7 @@ class _DriverSignupState extends State<DriverSignup> {
       if (!mounted) return;
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('ما تسجّلش. ثبّت في الإنترنت وعاود.')));
+          SnackBar(content: Text(tr('ما تسجّلش. ثبّت في الإنترنت وعاود.', 'Non enregistré. Vérifie ta connexion et réessaie.'))));
     }
   }
 
@@ -139,106 +140,107 @@ class _DriverSignupState extends State<DriverSignup> {
     final t = Theme.of(context).textTheme;
     return Scaffold(
       backgroundColor: TC.black,
-      appBar: widget.editing ? AppBar(title: const Text('المعلومات متاعي')) : null,
+      appBar: widget.editing ? AppBar(title: Text(tr('المعلومات متاعي', 'Mes informations'))) : null,
       body: SafeArea(
         child: Form(
           key: _form,
-          child: ListView(padding: const EdgeInsets.fromLTRB(24, 32, 24, 24), children: [
+          child: ListView(padding: EdgeInsets.fromLTRB(24, 32, 24, 24), children: [
+            if (!widget.editing) Align(alignment: AlignmentDirectional.centerEnd, child: LangButton()),
             if (!widget.editing) ...[
               Container(
                 width: 72,
                 height: 72,
                 decoration:
                     BoxDecoration(color: TC.yellow, borderRadius: BorderRadius.circular(20)),
-                child: const Icon(Icons.sports_motorsports, size: 42, color: TC.black),
+                child: Icon(Icons.sports_motorsports, size: 42, color: TC.black),
               ),
-              const SizedBox(height: 18),
-const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
+              SizedBox(height: 18),
+Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
               Text('Limdina Express · Livreur',
                   style: t.headlineSmall?.copyWith(color: Colors.white)),
-              const Text('سجّل باش تخدم معانا', style: TextStyle(color: TC.onDarkMuted)),
-              const SizedBox(height: 28),
+              Text(tr('سجّل باش تخدم معانا', 'Inscris-toi pour travailler avec nous'), style: TextStyle(color: TC.onDarkMuted)),
+              SizedBox(height: 28),
             ],
-            const Text('شنوة تسوق؟',
+            Text(tr('شنوة تسوق؟', 'Que conduis-tu ?'),
                 style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             SegmentedButton<Vehicle>(
               showSelectedIcon: false,
               style: SegmentedButton.styleFrom(
                 foregroundColor: Colors.white,
                 selectedForegroundColor: TC.black,
                 selectedBackgroundColor: TC.yellow,
-                side: const BorderSide(color: TC.black2),
+                side: BorderSide(color: TC.black2),
               ),
-              segments: const [
+              segments: [
                 ButtonSegment(
                     value: Vehicle.moto,
                     icon: Icon(Icons.two_wheeler),
-                    label: Text('موتو (توصيل)')),
+                    label: Text(tr('موتو (توصيل)', 'Moto (livraison)'))),
                 ButtonSegment(
                     value: Vehicle.car,
                     icon: Icon(Icons.local_taxi),
-                    label: Text('تاكسي (كرهبة)')),
+                    label: Text(tr('تاكسي (كرهبة)', 'Taxi (voiture)'))),
               ],
               selected: {_vehicle},
               // Le véhicule est validé par l'admin : il ne change plus après l'inscription.
               onSelectionChanged:
                   widget.editing ? null : (v) => setState(() => _vehicle = v.first),
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: 6),
             Text(
                 _vehicle == Vehicle.car
-                    ? 'التاكسي ياخذ الكورسات والتوصيل الكل. لازم رخصة تاكسي.'
-                    : 'الموتو تاخذ التوصيل (colis وشري وجيب)، والتاكسي موتو كان الـAdmin يحلّو.',
-                style: const TextStyle(color: TC.onDarkMuted, fontSize: 12)),
-            const SizedBox(height: 16),
+                    ? tr('التاكسي ياخذ الكورسات والتوصيل الكل. لازم رخصة تاكسي.', 'Le taxi prend les courses et toutes les livraisons. Licence taxi obligatoire.')
+                    : tr('الموتو تاخذ التوصيل (colis وشري وجيب)، والتاكسي موتو كان الـAdmin يحلّو.', 'La moto prend les livraisons (colis et courses) ; le taxi moto seulement si l’Admin l’active.'),
+                style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
+            SizedBox(height: 16),
             TextFormField(
               controller: _name,
-              decoration: const InputDecoration(labelText: 'الإسم واللقب'),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'لازم' : null,
+              decoration: InputDecoration(labelText: tr('الإسم واللقب', 'Nom et prénom')),
+              validator: (v) => (v == null || v.trim().isEmpty) ? tr('لازم', 'Obligatoire') : null,
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             TextFormField(
               controller: _phone,
               keyboardType: TextInputType.phone,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: 'رقم التليفون'),
+              decoration: InputDecoration(labelText: tr('رقم التليفون', 'Numéro de téléphone')),
               validator: (v) => (v == null || v.replaceAll(RegExp(r'\D'), '').length < 8)
-                  ? 'رقم موش صحيح'
+                  ? tr('رقم موش صحيح', 'Nombre invalide')
                   : null,
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             TextFormField(
               controller: _plate,
               decoration: InputDecoration(
                   labelText: _vehicle == Vehicle.car
-                      ? 'نومرو الكرهبة (matricule)'
-                      : 'نومرو الموتو (matricule)'),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'لازم' : null,
+                      ? tr('نومرو الكرهبة (matricule)', 'Immatriculation de la voiture')
+                      : tr('نومرو الموتو (matricule)', 'Immatriculation de la moto')),
+              validator: (v) => (v == null || v.trim().isEmpty) ? tr('لازم', 'Obligatoire') : null,
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             TextFormField(
               controller: _moto,
               decoration: InputDecoration(
-                  labelText: _vehicle == Vehicle.car ? 'نوع الكرهبة واللون' : 'نوع الموتو واللون'),
+                  labelText: _vehicle == Vehicle.car ? tr('نوع الكرهبة واللون', 'Modèle et couleur de la voiture') : tr('نوع الموتو واللون', 'Modèle et couleur de la moto')),
             ),
             if (_vehicle == Vehicle.car) ...[
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               TextFormField(
                 controller: _license,
                 readOnly: widget.editing,
-                decoration: const InputDecoration(labelText: 'نومرو رخصة التاكسي'),
-                validator: (v) => (v == null || v.trim().length < 3) ? 'لازم رخصة تاكسي' : null,
+                decoration: InputDecoration(labelText: tr('نومرو رخصة التاكسي', 'Numéro de licence taxi')),
+                validator: (v) => (v == null || v.trim().length < 3) ? tr('لازم رخصة تاكسي', 'Licence taxi obligatoire') : null,
               ),
             ],
-            const SizedBox(height: 24),
+            SizedBox(height: 24),
             FilledButton(
               style: FilledButton.styleFrom(
                   backgroundColor: TC.yellow,
                   foregroundColor: TC.black,
-                  minimumSize: const Size.fromHeight(54)),
+                  minimumSize: Size.fromHeight(54)),
               onPressed: _busy ? null : _submit,
-              child: Text(_busy ? 'لحظة…' : (widget.editing ? 'سجّل' : 'ابعث التسجيل')),
+              child: Text(_busy ? tr('لحظة…', 'Un instant…') : (widget.editing ? tr('سجّل', 'Enregistrer') : tr('ابعث التسجيل', 'Envoyer l’inscription'))),
             ),
           ]),
         ),
@@ -251,7 +253,7 @@ const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize:
 
 class DriverHome extends StatefulWidget {
   final Driver driver;
-  const DriverHome({super.key, required this.driver});
+  DriverHome({super.key, required this.driver});
   @override
   State<DriverHome> createState() => _DriverHomeState();
 }
@@ -269,7 +271,7 @@ class _DriverHomeState extends State<DriverHome> {
   void initState() {
     super.initState();
     _tick();
-    _timer = Timer.periodic(const Duration(seconds: 20), (_) => _tick());
+    _timer = Timer.periodic(Duration(seconds: 20), (_) => _tick());
     // Alerte (son + notification) à chaque nouvelle demande quand en ligne.
     _alerts = app.repo.watchOpenRides().listen((rides) {
       final ids = rides.map((r) => r.id).toSet();
@@ -279,8 +281,8 @@ class _DriverHomeState extends State<DriverHome> {
       for (final r in rides) {
         if (!widget.driver.canTake(r)) continue;
         if (!seen.contains(r.id)) {
-          Notifier.show('كوموند جديدة · ${money(r.price)}',
-              '${r.pickupLabel.isEmpty ? 'حريف' : r.pickupLabel} ← ${r.destLabel.isEmpty ? '' : r.destLabel} (${r.distanceKm} كم)');
+          Notifier.show(tr('كوموند جديدة · ${money(r.price)}', 'Nouvelle commande · ${money(r.price)}'),
+              tr('${r.pickupLabel.isEmpty ? tr('حريف', 'client') : r.pickupLabel} ← ${r.destLabel.isEmpty ? '' : r.destLabel} (${r.distanceKm} كم)', '${r.pickupLabel.isEmpty ? tr('حريف', 'client') : r.pickupLabel} ← ${r.destLabel.isEmpty ? '' : r.destLabel} (${r.distanceKm} km)'));
           break;
         }
       }
@@ -342,21 +344,22 @@ class _DriverHomeState extends State<DriverHome> {
             title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(d.name),
               Text('${d.vehicleLabel} · ${d.ratingLabel}',
-                  style: const TextStyle(fontSize: 12, color: TC.yellow)),
+                  style: TextStyle(fontSize: 12, color: TC.yellow)),
             ]),
             actions: [
+              LangButton(),
               IconButton(
-                tooltip: 'المعلومات متاعي',
-                icon: const Icon(Icons.person_outline),
+                tooltip: tr('المعلومات متاعي', 'Mes informations'),
+                icon: Icon(Icons.person_outline),
                 onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const DriverSignup(editing: true))),
+                    MaterialPageRoute(builder: (_) => DriverSignup(editing: true))),
               ),
             ],
           ),
           body: Column(children: [
             Container(
               color: TC.black,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
               child: Column(children: [
                 Material(
                   color: d.online ? TC.green : TC.black2,
@@ -365,28 +368,28 @@ class _DriverHomeState extends State<DriverHome> {
                     value: d.online,
                     onChanged: _toggle,
                     activeThumbColor: Colors.white,
-                    title: Text(d.online ? 'En ligne: تستقبل في الكوموندات' : 'Hors ligne',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                    title: Text(d.online ? tr('En ligne: تستقبل في الكوموندات', 'En ligne : tu reçois les commandes') : 'Hors ligne',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
                     subtitle: Text(
-                        d.online ? 'سكّرها كي تحب ترتاح' : 'حلّها باش تبدا تخدم',
-                        style: const TextStyle(color: TC.onDarkMuted)),
+                        d.online ? tr('سكّرها كي تحب ترتاح', 'Désactive quand tu veux faire une pause') : tr('حلّها باش تبدا تخدم', 'Active-le pour commencer'),
+                        style: TextStyle(color: TC.onDarkMuted)),
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 Row(children: [
-                  _Stat('كوموندات اليوم', '${today.length}'),
-                  const SizedBox(width: 8),
-                  _Stat('لمّيت', money(gross)),
-                  const SizedBox(width: 8),
-                  _Stat('ربحك', money(net)),
+                  _Stat(tr('كوموندات اليوم', 'Commandes du jour'), '${today.length}'),
+                  SizedBox(width: 8),
+                  _Stat(tr('لمّيت', 'Encaissé'), money(gross)),
+                  SizedBox(width: 8),
+                  _Stat(tr('ربحك', 'Ton gain'), money(net)),
                 ]),
               ]),
             ),
             Expanded(
               child: !d.online
-                  ? const EmptyState(
+                  ? EmptyState(
                       icon: Icons.power_settings_new,
-                      text: 'حلّ "En ligne" الفوق باش تشوف الكوموندات اللي يطلبوها الحرفاء.')
+                      text: tr('حلّ "En ligne" الفوق باش تشوف الكوموندات اللي يطلبوها الحرفاء.', 'Active « En ligne » en haut pour voir les commandes des clients.'))
                   : StreamBuilder<List<Ride>>(
                       stream: app.repo.watchOpenRides(),
                       builder: (context, s2) {
@@ -398,11 +401,11 @@ class _DriverHomeState extends State<DriverHome> {
                               roadKm(_pos!, a.pickup).compareTo(roadKm(_pos!, b.pickup)));
                         }
                         if (open.isEmpty) {
-                          return const EmptyState(
+                          return EmptyState(
                               icon: Icons.two_wheeler,
-                              text: 'ما فما حتى طلب توا. كي يطلب حريف يظهرلك هوني ديراكت.');
+                              text: tr('ما فما حتى طلب توا. كي يطلب حريف يظهرلك هوني ديراكت.', 'Aucune demande pour l’instant. Les nouvelles apparaîtront ici.'));
                         }
-                        return ListView(padding: const EdgeInsets.all(16), children: [
+                        return ListView(padding: EdgeInsets.all(16), children: [
                           for (final r in open) _RequestCard(ride: r, driver: d, myPos: _pos),
                         ]);
                       },
@@ -418,18 +421,18 @@ class _DriverHomeState extends State<DriverHome> {
 class _Stat extends StatelessWidget {
   final String label;
   final String value;
-  const _Stat(this.label, this.value);
+  _Stat(this.label, this.value);
 
   @override
   Widget build(BuildContext context) => Expanded(
         child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: EdgeInsets.all(12),
           decoration: BoxDecoration(color: TC.black2, borderRadius: BorderRadius.circular(14)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: const TextStyle(color: TC.onDarkMuted, fontSize: 12)),
+            Text(label, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
             FittedBox(
               child: Text(value,
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
             ),
           ]),
@@ -441,7 +444,7 @@ class _RequestCard extends StatefulWidget {
   final Ride ride;
   final Driver driver;
   final GeoPoint2? myPos;
-  const _RequestCard({required this.ride, required this.driver, required this.myPos});
+  _RequestCard({required this.ride, required this.driver, required this.myPos});
   @override
   State<_RequestCard> createState() => _RequestCardState();
 }
@@ -459,24 +462,24 @@ class _RequestCardState extends State<_RequestCard> {
         Row(children: [
           Expanded(
             child: Text(r.clientName,
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
           Text(money(r.price),
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         ]),
-        const SizedBox(height: 6),
+        SizedBox(height: 6),
         Text(
             r.kind == OrderKind.ride
-                ? '${r.motoRide ? '🏍️ تاكسي موتو' : '🚕 تاكسي'} · ${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}${r.item.isEmpty ? '' : ' · ${r.item}'}'
+                ? '${r.motoRide ? tr('🏍️ تاكسي موتو', '🏍️ Taxi moto') : tr('🚕 تاكسي', '🚕 Taxi')} · ${r.passengers} ${r.passengers > 1 ? tr('عباد', 'personnes') : tr('واحد', 'personne')}${r.item.isEmpty ? '' : ' · ${r.item}'}'
                 : '${r.kind.label}: ${r.item}',
-            style: const TextStyle(fontWeight: FontWeight.w700)),
+            style: TextStyle(fontWeight: FontWeight.w700)),
         if (r.kind == OrderKind.errand)
-          Text('تخلّص السلعة من جيبك (حتى ${money(r.budget ?? 0)})، والحريف يرجّعهالك',
-              style: const TextStyle(fontSize: 12, color: TC.yellowDark)),
-        Text('${r.kind == OrderKind.errand ? 'الحانوت' : 'من'}: ${r.pickupLabel.isEmpty ? 'على الكارطة' : r.pickupLabel}'
-            '${away == null ? '' : ' · يبعد عليك $away كم'}'),
-        Text('لـ: ${r.destLabel.isEmpty ? 'على الكارطة' : r.destLabel} · ${r.distanceKm} كم'),
-        const SizedBox(height: 10),
+          Text(tr('تخلّص السلعة من جيبك (حتى ${money(r.budget ?? 0)})، والحريف يرجّعهالك', 'Tu avances les articles (jusqu’à ${money(r.budget ?? 0)}) ; le client te rembourse'),
+              style: TextStyle(fontSize: 12, color: TC.yellowDark)),
+        Text('${r.kind == OrderKind.errand ? tr('الحانوت', 'le magasin') : tr('من', 'De')}: ${r.pickupLabel.isEmpty ? tr('على الكارطة', 'sur la carte') : r.pickupLabel}'
+            '${away == null ? '' : tr(' · يبعد عليك $away كم', ' · à $away km')}'),
+        Text(tr('لـ: ${r.destLabel.isEmpty ? tr('على الكارطة', 'sur la carte') : r.destLabel} · ${r.distanceKm} كم', 'Vers : ${r.destLabel.isEmpty ? tr('على الكارطة', 'sur la carte') : r.destLabel} · ${r.distanceKm} km')),
+        SizedBox(height: 10),
         Row(children: [
           Expanded(
             child: FilledButton.icon(
@@ -491,20 +494,20 @@ class _RequestCardState extends State<_RequestCard> {
                         ok = await app.repo.acceptRide(r.id, widget.driver, widget.myPos);
                       } catch (_) {}
                       if (!ok) {
-                        messenger.showSnackBar(const SnackBar(
-                            content: Text('ليفرور آخر خذا الكوموند هاذي قبلك.')));
+                        messenger.showSnackBar(SnackBar(
+                            content: Text(tr('ليفرور آخر خذا الكوموند هاذي قبلك.', 'Un autre livreur l’a prise avant toi.'))));
                       }
                       if (mounted) setState(() => _busy = false);
                     },
-              icon: const Icon(Icons.check),
-              label: Text(_busy ? 'لحظة…' : 'نقبل'),
+              icon: Icon(Icons.check),
+              label: Text(_busy ? tr('لحظة…', 'Un instant…') : tr('نقبل', 'Accepter')),
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           IconButton.outlined(
-            tooltip: 'شوف على الكارطة',
+            tooltip: tr('شوف على الكارطة', 'Voir sur la carte'),
             onPressed: () => navigateTo(r.pickup),
-            icon: const Icon(Icons.map_outlined),
+            icon: Icon(Icons.map_outlined),
           ),
         ]),
       ]),
@@ -517,7 +520,7 @@ class _RequestCardState extends State<_RequestCard> {
 class DriverRideScreen extends StatelessWidget {
   final Ride ride;
   final GeoPoint2? myPos;
-  const DriverRideScreen({super.key, required this.ride, required this.myPos});
+  DriverRideScreen({super.key, required this.ride, required this.myPos});
 
   @override
   Widget build(BuildContext context) {
@@ -528,14 +531,14 @@ class DriverRideScreen extends StatelessWidget {
     final taxi = r.kind == OrderKind.ride;
     final (String next, RideStatus? nextStatus) = switch (r.status) {
       RideStatus.accepted => (
-          errand ? 'وصلت للحانوت' : (taxi ? 'وصلت للحريف' : 'وصلت لبلاصة الأخذ'),
+          errand ? tr('وصلت للحانوت', 'Arrivé au magasin') : (taxi ? tr('وصلت للحريف', 'Arrivé chez le client') : tr('وصلت لبلاصة الأخذ', 'Arrivé au point de retrait')),
           RideStatus.arrived
         ),
       RideStatus.arrived => (
-          errand ? 'شريت، ماشي نوصّل' : (taxi ? 'الحريف ركب، نبداو' : 'خذيت الحاجة، ماشي نوصّل'),
+          errand ? tr('شريت، ماشي نوصّل', 'Acheté, je livre') : (taxi ? tr('الحريف ركب، نبداو', 'Le client est monté, on part') : tr('خذيت الحاجة، ماشي نوصّل', 'Colis récupéré, je livre')),
           RideStatus.started
         ),
-      RideStatus.started => ('وصلت · خلّصني ${money(r.totalToPay)}', RideStatus.completed),
+      RideStatus.started => (tr('وصلت · خلّصني ${money(r.totalToPay)}', 'Livré · encaisse ${money(r.totalToPay)}'), RideStatus.completed),
       _ => ('', null),
     };
 
@@ -554,7 +557,7 @@ class DriverRideScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text('كوموند #${r.shortId}')),
+      appBar: AppBar(title: Text(tr('كوموند #${r.shortId}', 'Commande #${r.shortId}'))),
       body: Column(children: [
         Expanded(
           child: TaxiMap(
@@ -578,69 +581,69 @@ class DriverRideScreen extends StatelessWidget {
             Text(
                 switch (r.status) {
                   RideStatus.accepted =>
-                    errand ? 'امشي للحانوت واشري' : (taxi ? 'امشي للحريف' : 'امشي خوذ الحاجة'),
-                  RideStatus.arrived => errand ? 'اشري الحوايج' : (taxi ? 'استنّى الحريف' : 'خوذ الحاجة'),
-                  RideStatus.started => taxi ? 'وصّل الحريف' : 'وصّلها للحريف',
+                    errand ? tr('امشي للحانوت واشري', 'Va au magasin et achète') : (taxi ? tr('امشي للحريف', 'Va chercher le client') : tr('امشي خوذ الحاجة', 'Va récupérer le colis')),
+                  RideStatus.arrived => errand ? tr('اشري الحوايج', 'Achète les articles') : (taxi ? tr('استنّى الحريف', 'Attends le client') : tr('خوذ الحاجة', 'Récupère le colis')),
+                  RideStatus.started => taxi ? tr('وصّل الحريف', 'Dépose le client') : tr('وصّلها للحريف', 'Livre-le au client'),
                   _ => r.status.label,
                 },
                 style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 6),
+            SizedBox(height: 6),
             Panel(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${r.serviceLabel}:', style: const TextStyle(color: TC.muted, fontSize: 12)),
+                Text('${r.serviceLabel}:', style: TextStyle(color: TC.muted, fontSize: 12)),
                 Text(
                     taxi
-                        ? '${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}${r.item.isEmpty ? '' : ' · ${r.item}'}'
+                        ? '${r.passengers} ${r.passengers > 1 ? tr('عباد', 'personnes') : tr('واحد', 'personne')}${r.item.isEmpty ? '' : ' · ${r.item}'}'
                         : r.item,
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                    style: TextStyle(fontWeight: FontWeight.w700)),
                 if (errand)
                   Text(
                       r.itemsCost != null
-                          ? 'خلّصت: ${money(r.itemsCost!)}'
-                          : 'ما تفوّتش ${money(r.budget ?? 0)}',
-                      style: const TextStyle(color: TC.yellowDark, fontWeight: FontWeight.w700)),
+                          ? tr('خلّصت: ${money(r.itemsCost!)}', 'Payé : ${money(r.itemsCost!)}')
+                          : tr('ما تفوّتش ${money(r.budget ?? 0)}', 'Ne dépasse pas ${money(r.budget ?? 0)}'),
+                      style: TextStyle(color: TC.yellowDark, fontWeight: FontWeight.w700)),
                 if (r.recipientName.isNotEmpty || r.recipientPhone.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text('يستلمها: ${r.recipientName}', style: const TextStyle(fontSize: 13)),
-                  PhoneLine(phone: r.recipientPhone, label: 'تليفونو'),
+                  SizedBox(height: 6),
+                  Text(tr('يستلمها: ${r.recipientName}', 'Reçu par : ${r.recipientName}'), style: TextStyle(fontSize: 13)),
+                  PhoneLine(phone: r.recipientPhone, label: tr('تليفونو', 'Son téléphone')),
                 ],
               ]),
             ),
             Panel(
               child: Row(children: [
-                const CircleAvatar(backgroundColor: TC.yellowSoft, child: Icon(Icons.person)),
-                const SizedBox(width: 12),
+                CircleAvatar(backgroundColor: TC.yellowSoft, child: Icon(Icons.person)),
+                SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(r.clientName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text(r.clientName, style: TextStyle(fontWeight: FontWeight.w800)),
                     PhoneLine(phone: r.clientPhone),
                     Text(
                         goingToClient
-                            ? 'من: ${r.pickupLabel.isEmpty ? 'شوف الكارطة' : r.pickupLabel}'
-                            : 'لـ: ${r.destLabel.isEmpty ? 'شوف الكارطة' : r.destLabel}',
-                        style: const TextStyle(color: TC.muted, fontSize: 13)),
+                            ? tr('من: ${r.pickupLabel.isEmpty ? tr('شوف الكارطة', 'voir la carte') : r.pickupLabel}', 'De : ${r.pickupLabel.isEmpty ? tr('شوف الكارطة', 'voir la carte') : r.pickupLabel}')
+                            : tr('لـ: ${r.destLabel.isEmpty ? tr('شوف الكارطة', 'voir la carte') : r.destLabel}', 'Vers : ${r.destLabel.isEmpty ? tr('شوف الكارطة', 'voir la carte') : r.destLabel}'),
+                        style: TextStyle(color: TC.muted, fontSize: 13)),
                   ]),
                 ),
-                CallButton(phone: r.clientPhone, tooltip: 'كلّم الحريف'),
+                CallButton(phone: r.clientPhone, tooltip: tr('كلّم الحريف', 'Appeler le client')),
               ]),
             ),
             Row(children: [
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => navigateTo(goingToClient ? r.pickup : r.dest),
-                  icon: const Icon(Icons.navigation_outlined),
+                  icon: Icon(Icons.navigation_outlined),
                   label: Text(goingToClient
-                      ? (taxi ? 'الطريق للحريف' : 'الطريق لبلاصة الأخذ')
-                      : 'الطريق للوجهة'),
+                      ? (taxi ? tr('الطريق للحريف', 'Itinéraire vers le client') : tr('الطريق لبلاصة الأخذ', 'Itinéraire vers le retrait'))
+                      : tr('الطريق للوجهة', 'Itinéraire vers la destination')),
                 ),
               ),
             ]),
-            const SizedBox(height: 10),
+            SizedBox(height: 10),
             if (nextStatus != null)
               FilledButton(
                 style: FilledButton.styleFrom(
                     backgroundColor: nextStatus == RideStatus.completed ? TC.green : TC.black,
-                    minimumSize: const Size.fromHeight(54)),
+                    minimumSize: Size.fromHeight(54)),
                 onPressed: advance,
                 child: Text(next),
               ),
@@ -648,12 +651,12 @@ class DriverRideScreen extends StatelessWidget {
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: TC.red),
                 onPressed: () async {
-                  if (await confirm(context, 'تلغي الكوموند؟',
-                      body: 'الحريف باش يتعلم إنك لغيتها.', yes: 'إيه، ألغي')) {
+                  if (await confirm(context, tr('تلغي الكوموند؟', 'Annuler la commande ?'),
+                      body: tr('الحريف باش يتعلم إنك لغيتها.', 'Le client sera prévenu de l’annulation.'), yes: tr('إيه، ألغي', 'Oui, annuler'))) {
                     await app.repo.cancelRide(r.id, 'driver');
                   }
                 },
-                child: const Text('ألغي الكوموند'),
+                child: Text(tr('ألغي الكوموند', 'Annuler la commande')),
               ),
           ]),
           ),
@@ -669,24 +672,24 @@ Future<double?> _askCost(BuildContext context, double? budget) async {
   final v = await showDialog<double>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('قدّاش خلّصت في السلعة؟'),
+      title: Text(tr('قدّاش خلّصت في السلعة؟', 'Combien as-tu payé les articles ?')),
       content: TextField(
         controller: c,
         autofocus: true,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        keyboardType: TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(
-          suffixText: 'د.ت',
-          helperText: budget == null ? null : 'الحريف قال حتى ${money(budget)}',
+          suffixText: tr('د.ت', 'DT'),
+          helperText: budget == null ? null : tr('الحريف قال حتى ${money(budget)}', 'Le client a dit jusqu’à ${money(budget)}'),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بطّل')),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('بطّل', 'Annuler'))),
         FilledButton(
           onPressed: () {
             final n = double.tryParse(c.text.trim().replaceAll(',', '.'));
             if (n != null && n >= 0) Navigator.pop(ctx, n);
           },
-          child: const Text('سجّل'),
+          child: Text(tr('سجّل', 'Enregistrer')),
         ),
       ],
     ),

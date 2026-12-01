@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:geolocator/geolocator.dart';
 import 'config.dart';
+import 'i18n.dart';
 import 'models.dart';
 
 /// Distance à vol d'oiseau, majorée de 30 % pour approcher la route.
@@ -55,7 +56,7 @@ Future<Object?> _getJson(Uri uri) async {
   try {
     final req = await client.getUrl(uri);
     req.headers.set(HttpHeaders.userAgentHeader, _ua);
-    req.headers.set(HttpHeaders.acceptLanguageHeader, 'ar,fr');
+    req.headers.set(HttpHeaders.acceptLanguageHeader, L.fr ? 'fr,ar' : 'ar,fr');
     final res = await req.close().timeout(const Duration(seconds: 10));
     if (res.statusCode != 200) return null;
     final body = await res.transform(utf8.decoder).join();
@@ -95,7 +96,7 @@ Future<List<Place>> searchPlaces(String query, {GeoPoint2? near}) async {
     final full = '${e['display_name'] ?? ''}';
     final parts = full.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
     final name = '${e['name'] ?? ''}'.isNotEmpty ? '${e['name']}' : (parts.isEmpty ? q : parts.first);
-    final detail = parts.skip(1).take(3).join('، ');
+    final detail = parts.skip(1).take(3).join(tr('، ', ', '));
     out.add(Place(name, detail, GeoPoint2(lat, lng)));
   }
   if (near != null) {
@@ -119,6 +120,6 @@ Future<String?> placeName(GeoPoint2 p) async {
       .map((s) => s.trim())
       .where((s) => s.isNotEmpty)
       .toList();
-  if (name.isNotEmpty) return parts.length > 1 ? '$name، ${parts[1]}' : name;
-  return parts.isEmpty ? null : parts.take(2).join('، ');
+  if (name.isNotEmpty) return parts.length > 1 ? tr('$name، ${parts[1]}', '$name, ${parts[1]}') : name;
+  return parts.isEmpty ? null : parts.take(2).join(tr('، ', ', '));
 }

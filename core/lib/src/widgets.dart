@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:provider/provider.dart';
+import 'app.dart';
+import 'i18n.dart';
 import 'models.dart';
 import 'theme.dart';
 
@@ -12,7 +15,7 @@ class MapPin {
   final IconData icon;
   final Color color;
   final String? label;
-  const MapPin(this.point, this.icon, this.color, {this.label});
+  MapPin(this.point, this.icon, this.color, {this.label});
 }
 
 /// Carte OpenStreetMap (gratuite, sans clé).
@@ -22,7 +25,7 @@ class TaxiMap extends StatelessWidget {
   final List<MapPin> pins;
   final void Function(GeoPoint2 p)? onTap;
   final MapController? controller;
-  const TaxiMap({
+  TaxiMap({
     super.key,
     required this.center,
     this.zoom = 15,
@@ -59,13 +62,13 @@ class TaxiMap extends StatelessWidget {
                   color: p.color,
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white, width: 3),
-                  boxShadow: const [BoxShadow(blurRadius: 6, color: Colors.black26)],
+                  boxShadow: [BoxShadow(blurRadius: 6, color: Colors.black26)],
                 ),
                 child: Icon(p.icon, color: Colors.white, size: 22),
               ),
             ),
         ]),
-        const Align(
+        Align(
           alignment: Alignment.bottomLeft,
           child: Padding(
             padding: EdgeInsets.all(4),
@@ -82,7 +85,7 @@ class Panel extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
-  const Panel({
+  Panel({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(14),
@@ -96,7 +99,7 @@ class Panel extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFE9E9E4)),
+          border: Border.all(color: Color(0xFFE9E9E4)),
         ),
         child: child,
       );
@@ -105,18 +108,18 @@ class Panel extends StatelessWidget {
 class EmptyState extends StatelessWidget {
   final IconData icon;
   final String text;
-  const EmptyState({super.key, required this.icon, required this.text});
+  EmptyState({super.key, required this.icon, required this.text});
 
   @override
   Widget build(BuildContext context) => Center(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: 56, color: TC.line),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             Text(text,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: TC.muted, fontSize: 15)),
+                style: TextStyle(color: TC.muted, fontSize: 15)),
           ]),
         ),
       );
@@ -124,7 +127,7 @@ class EmptyState extends StatelessWidget {
 
 class RideStatusChip extends StatelessWidget {
   final RideStatus status;
-  const RideStatusChip(this.status, {super.key});
+  RideStatusChip(this.status, {super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +139,7 @@ class RideStatusChip extends StatelessWidget {
       RideStatus.cancelled => (TC.redSoft, TC.red),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
       child: Text(status.short,
           style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w700)),
@@ -155,26 +158,26 @@ Future<void> navigateTo(GeoPoint2 p) => launchUrl(
 
 class CallButton extends StatelessWidget {
   final String phone;
-  final String tooltip;
-  const CallButton({super.key, required this.phone, this.tooltip = 'كلّم'});
+  final String? tooltip;
+  CallButton({super.key, required this.phone, this.tooltip});
 
   @override
   Widget build(BuildContext context) => IconButton.filledTonal(
-        tooltip: tooltip,
+        tooltip: tooltip ?? tr('كلّم', 'Appeler'),
         onPressed: phone.isEmpty ? null : () => callPhone(phone),
-        icon: const Icon(Icons.call),
+        icon: Icon(Icons.call),
       );
 }
 
-Future<bool> confirm(BuildContext context, String title, {String? body, String yes = 'إيه'}) async {
+Future<bool> confirm(BuildContext context, String title, {String? body, String? yes}) async {
   final r = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title),
       content: body == null ? null : Text(body),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لا')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(yes)),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لا', 'Non'))),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(yes ?? tr('إيه', 'Oui'))),
       ],
     ),
   );
@@ -184,26 +187,40 @@ Future<bool> confirm(BuildContext context, String title, {String? body, String y
 /// Numéro de téléphone lisible, avec bouton d'appel.
 class PhoneLine extends StatelessWidget {
   final String phone;
-  final String label;
-  const PhoneLine({super.key, required this.phone, this.label = 'التليفون'});
+  final String? label;
+  PhoneLine({super.key, required this.phone, this.label});
 
   @override
   Widget build(BuildContext context) {
-    if (phone.isEmpty) return const SizedBox.shrink();
+    if (phone.isEmpty) return SizedBox.shrink();
     return InkWell(
       onTap: () => callPhone(phone),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
+        padding: EdgeInsets.symmetric(vertical: 2),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.call, size: 16, color: TC.green),
-          const SizedBox(width: 6),
-          Text('$label: ', style: const TextStyle(fontSize: 13, color: TC.muted)),
+          Icon(Icons.call, size: 16, color: TC.green),
+          SizedBox(width: 6),
+          Text('${label ?? tr('التليفون', 'Téléphone')}: ', style: TextStyle(fontSize: 13, color: TC.muted)),
           Text(phone,
               textDirection: TextDirection.ltr,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 14, fontWeight: FontWeight.w700, color: TC.green)),
         ]),
       ),
     );
   }
+}
+
+/// Bouton عربي / Français (dans les barres et les écrans de connexion).
+class LangButton extends StatelessWidget {
+  final Color? color;
+  LangButton({super.key, this.color});
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+        style: TextButton.styleFrom(foregroundColor: color ?? Colors.white),
+        onPressed: () => context.read<TaxiApp>().setLang(L.fr ? 'ar' : 'fr'),
+        child: Text(L.fr ? 'عربي' : 'Français',
+            style: TextStyle(fontWeight: FontWeight.w700)),
+      );
 }

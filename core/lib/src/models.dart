@@ -1,3 +1,5 @@
+import 'i18n.dart';
+
 class GeoPoint2 {
   final double lat;
   final double lng;
@@ -164,11 +166,11 @@ class Driver {
   bool canDo(OrderKind k, {bool motoRide = false}) =>
       k.isDelivery || (k == OrderKind.ride && (motoRide ? vehicle == Vehicle.moto : vehicle == Vehicle.car));
   bool canTake(Ride r) => canDo(r.kind, motoRide: r.motoRide);
-  String get vehicleLabel => vehicle == Vehicle.car ? 'تاكسي' : 'موتو';
+  String get vehicleLabel => vehicle == Vehicle.car ? tr('تاكسي', 'Taxi') : tr('موتو', 'Moto');
 
   double? get rating => ratingCount == 0 ? null : ratingSum / ratingCount;
   String get ratingLabel =>
-      rating == null ? 'جديد' : '★ ${rating!.toStringAsFixed(1)} ($ratingCount)';
+      rating == null ? tr('جديد', 'Nouveau') : '★ ${rating!.toStringAsFixed(1)} ($ratingCount)';
 
   static Driver fromMap(String id, Map<String, dynamic> m) => Driver(
         id: id,
@@ -195,16 +197,16 @@ enum OrderKind { parcel, errand, ride }
 
 extension OrderKindX on OrderKind {
   String get label => switch (this) {
-        OrderKind.parcel => 'بعث حاجة',
-        OrderKind.errand => 'شري وجيب',
-        OrderKind.ride => 'تاكسي',
+        OrderKind.parcel => tr('بعث حاجة', 'Envoyer un colis'),
+        OrderKind.errand => tr('شري وجيب', 'Courses à domicile'),
+        OrderKind.ride => tr('تاكسي', 'Taxi'),
       };
   bool get isDelivery => this != OrderKind.ride;
 }
 
 extension RideKindLabel on Ride {
   String get serviceLabel =>
-      kind == OrderKind.ride ? (motoRide ? 'تاكسي موتو' : 'تاكسي') : kind.label;
+      kind == OrderKind.ride ? (motoRide ? tr('تاكسي موتو', 'Taxi moto') : tr('تاكسي', 'Taxi')) : kind.label;
 }
 
 OrderKind orderKindFrom(Object? v) => switch (v) {
@@ -221,20 +223,20 @@ enum RideStatus { requested, accepted, arrived, started, completed, cancelled }
 
 extension RideStatusX on RideStatus {
   String get label => switch (this) {
-        RideStatus.requested => 'نلوّجو على ليفرور…',
-        RideStatus.accepted => 'الليفرور ماشي لبلاصة الأخذ',
-        RideStatus.arrived => 'الليفرور وصل لبلاصة الأخذ',
-        RideStatus.started => 'الكوموند في الطريق ليك',
-        RideStatus.completed => 'توصلت ✓',
-        RideStatus.cancelled => 'الكوموند تلغات',
+        RideStatus.requested => tr('نلوّجو على ليفرور…', 'On cherche un livreur…'),
+        RideStatus.accepted => tr('الليفرور ماشي لبلاصة الأخذ', 'Le livreur va au point de retrait'),
+        RideStatus.arrived => tr('الليفرور وصل لبلاصة الأخذ', 'Le livreur est au point de retrait'),
+        RideStatus.started => tr('الكوموند في الطريق ليك', 'Ta commande est en route'),
+        RideStatus.completed => tr('توصلت ✓', 'Livrée ✓'),
+        RideStatus.cancelled => tr('الكوموند تلغات', 'Commande annulée'),
       };
   String get short => switch (this) {
-        RideStatus.requested => 'تستنّى',
-        RideStatus.accepted => 'مقبولة',
-        RideStatus.arrived => 'عند الأخذ',
-        RideStatus.started => 'في الطريق',
-        RideStatus.completed => 'توصلت',
-        RideStatus.cancelled => 'تلغات',
+        RideStatus.requested => tr('تستنّى', 'En attente'),
+        RideStatus.accepted => tr('مقبولة', 'Acceptée'),
+        RideStatus.arrived => tr('عند الأخذ', 'Au retrait'),
+        RideStatus.started => tr('في الطريق', 'En route'),
+        RideStatus.completed => tr('توصلت', 'Livrée'),
+        RideStatus.cancelled => tr('تلغات', 'Annulée'),
       };
   bool get isActive =>
       this == RideStatus.requested ||
@@ -319,12 +321,12 @@ class Ride {
   /// Statut lisible par le client, selon le service.
   String get statusText => kind == OrderKind.ride
       ? switch (status) {
-          RideStatus.requested => motoRide ? 'نلوّجو على موتو…' : 'نلوّجو على تاكسي…',
-          RideStatus.accepted => motoRide ? 'الموتو جاية ليك' : 'التاكسي جاي ليك',
-          RideStatus.arrived => motoRide ? 'الموتو وصلت، تستنّى فيك' : 'التاكسي وصل، يستنّى فيك',
-          RideStatus.started => 'في الطريق',
-          RideStatus.completed => 'وصلت ✓',
-          RideStatus.cancelled => 'تلغات',
+          RideStatus.requested => motoRide ? tr('نلوّجو على موتو…', 'On cherche une moto…') : tr('نلوّجو على تاكسي…', 'On cherche un taxi…'),
+          RideStatus.accepted => motoRide ? tr('الموتو جاية ليك', 'La moto arrive') : tr('التاكسي جاي ليك', 'Le taxi arrive'),
+          RideStatus.arrived => motoRide ? tr('الموتو وصلت، تستنّى فيك', 'La moto est là, elle t’attend') : tr('التاكسي وصل، يستنّى فيك', 'Le taxi est là, il t’attend'),
+          RideStatus.started => tr('في الطريق', 'En route'),
+          RideStatus.completed => tr('وصلت ✓', 'Arrivé ✓'),
+          RideStatus.cancelled => tr('تلغات', 'Annulée'),
         }
       : status.label;
 

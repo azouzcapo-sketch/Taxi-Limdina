@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'config.dart';
+import 'i18n.dart';
 import 'models.dart';
 import 'notify.dart';
 import 'repo.dart';
@@ -27,6 +28,7 @@ class TaxiApp extends ChangeNotifier {
       final raw = prefs.getString(_prefsKey);
       if (raw != null) local = Map<String, String>.from(jsonDecode(raw) as Map);
     } catch (_) {}
+    L.lang = local['lang'] ?? 'ar';
     repo.watchSettings().listen((s) {
       settings = s;
       notifyListeners();
@@ -42,6 +44,12 @@ class TaxiApp extends ChangeNotifier {
     await prefs.setString(_prefsKey, jsonEncode(local));
   }
 
+  /// عربي / Français : toute l'interface se reconstruit.
+  Future<void> setLang(String lang) async {
+    L.lang = lang;
+    await saveLocal({'lang': lang});
+  }
+
   /// Après connexion / déconnexion d'un compte client.
   void setUid(String id) {
     uid = id;
@@ -49,10 +57,10 @@ class TaxiApp extends ChangeNotifier {
   }
 
   Future<void> clearLocal() async {
-    local = {};
+    local = {'lang': L.lang};
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_prefsKey);
+    await prefs.setString(_prefsKey, jsonEncode(local));
   }
 }
 
@@ -74,7 +82,7 @@ Future<void> runTaxiApp({
     await Firebase.initializeApp(options: TaxiFirebase.options);
     repo = TaxiRepo();
     if (anonymous) {
-      uid = await repo.signIn().timeout(const Duration(seconds: 20));
+      uid = await repo.signIn().timeout(Duration(seconds: 20));
     } else {
       // Application client : connexion par e-mail, faite dans l'application.
       uid = repo.hasEmailUser ? (FirebaseAuth.instance.currentUser!.uid) : '';
@@ -92,18 +100,22 @@ Future<void> runTaxiApp({
   await Notifier.init();
   runApp(ChangeNotifierProvider.value(
     value: app,
-    child: MaterialApp(
+    child: Consumer<TaxiApp>(
+      builder: (context, a, _) => MaterialApp(
+      // Changer de langue reconstruit toute l'application.
+      key: ValueKey(L.lang),
       title: title,
       debugShowCheckedModeBanner: false,
       theme: taxiTheme(),
-      locale: const Locale('ar', 'TN'),
-      supportedLocales: const [Locale('ar', 'TN'), Locale('fr', 'FR')],
-      localizationsDelegates: const [
+      locale: L.fr ? Locale('fr', 'FR') : Locale('ar', 'TN'),
+      supportedLocales: [Locale('ar', 'TN'), Locale('fr', 'FR')],
+      localizationsDelegates: [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
       home: home,
+    ),
     ),
   ));
 }
@@ -111,7 +123,7 @@ Future<void> runTaxiApp({
 class _ErrorApp extends StatelessWidget {
   final String title;
   final String error;
-  const _ErrorApp({required this.title, required this.error});
+  _ErrorApp({required this.title, required this.error});
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -124,21 +136,21 @@ class _ErrorApp extends StatelessWidget {
             backgroundColor: TC.black,
             body: SafeArea(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(24),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.wifi_off, color: TC.yellow, size: 56),
-                    const SizedBox(height: 16),
-                    const Text('ما نجمناش نتّصلو بالسيرفور.\nثبّت في الإنترنت، سكّر الـapplication وعاود حلّها.',
+                    Icon(Icons.wifi_off, color: TC.yellow, size: 56),
+                    SizedBox(height: 16),
+                    Text(tr('ما نجمناش نتّصلو بالسيرفور.\nثبّت في الإنترنت، سكّر الـapplication وعاود حلّها.', 'Impossible de joindre le serveur.\nVérifie internet, ferme l’application et rouvre-la.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.white, fontSize: 16)),
-                    const SizedBox(height: 16),
-                    const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted)),
-                    const SizedBox(height: 8),
+                    SizedBox(height: 16),
+                    Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted)),
+                    SizedBox(height: 8),
                     SelectableText(error.length > 300 ? error.substring(0, 300) : error,
                         textDirection: TextDirection.ltr,
-                        style: const TextStyle(color: TC.yellow, fontSize: 11)),
+                        style: TextStyle(color: TC.yellow, fontSize: 11)),
                   ],
                 ),
               ),
