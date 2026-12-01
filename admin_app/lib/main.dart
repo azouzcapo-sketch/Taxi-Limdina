@@ -335,9 +335,12 @@ class _RidesState extends State<_Rides> {
                         RideStatusChip(r.status),
                       ]),
                       const SizedBox(height: 4),
-                      Text('${r.kind.label}: ${r.item}',
+                      Text(
+                          r.kind == OrderKind.ride
+                              ? 'تاكسي · ${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}'
+                              : '${r.kind.label}: ${r.item}',
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                      Text('لـ: ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} كم · توصيل ${money(r.price)}'
+                      Text('لـ: ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} كم · ${r.kind == OrderKind.ride ? 'كورسة' : 'توصيل'} ${money(r.price)}'
                           '${r.itemsCost != null ? ' · سلعة ${money(r.itemsCost!)}' : ''}',
                           style: const TextStyle(fontSize: 13)),
                       PhoneLine(phone: r.clientPhone, label: 'تليفون الحريف'),
@@ -623,7 +626,10 @@ class _DriversState extends State<_Drivers> {
               ),
               _DriverChip(d),
             ]),
-            Text('موتو: ${d.plate} · ${d.moto}', style: const TextStyle(fontSize: 13)),
+            Text('${d.vehicleLabel}: ${d.plate} · ${d.moto}', style: const TextStyle(fontSize: 13)),
+            if (d.vehicle == Vehicle.car)
+              Text('رخصة التاكسي: ${d.taxiLicense.isEmpty ? '—' : d.taxiLicense}',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
             Text(d.ratingLabel,
                 style: const TextStyle(fontSize: 13, color: TC.yellowDark, fontWeight: FontWeight.w700)),
             PhoneLine(phone: d.phone),
@@ -745,7 +751,13 @@ class _SettingsState extends State<_Settings> {
   late final _km = TextEditingController(text: s.perKm.toStringAsFixed(3));
   late final _min = TextEditingController(text: s.minFare.toStringAsFixed(3));
   late final _com = TextEditingController(text: s.commissionPercent.toStringAsFixed(0));
+  late final _rBase = TextEditingController(text: s.rideBase.toStringAsFixed(3));
+  late final _rKm = TextEditingController(text: s.ridePerKm.toStringAsFixed(3));
+  late final _rMin = TextEditingController(text: s.rideMin.toStringAsFixed(3));
   late final _pin = TextEditingController();
+  late bool _parcelOn = s.parcelOn;
+  late bool _errandOn = s.errandOn;
+  late bool _rideOn = s.rideOn;
   bool _busy = false;
 
   @override
@@ -758,7 +770,7 @@ class _SettingsState extends State<_Settings> {
 
   @override
   void dispose() {
-    for (final c in [_base, _km, _min, _com, _pin]) {
+    for (final c in [_base, _km, _min, _com, _rBase, _rKm, _rMin, _pin]) {
       c.dispose();
     }
     super.dispose();
@@ -780,7 +792,13 @@ class _SettingsState extends State<_Settings> {
             baseFare: _n(_base.text)!,
             perKm: _n(_km.text)!,
             minFare: _n(_min.text)!,
+            rideBase: _n(_rBase.text)!,
+            ridePerKm: _n(_rKm.text)!,
+            rideMin: _n(_rMin.text)!,
             commissionPercent: _n(_com.text)!,
+            parcelOn: _parcelOn,
+            errandOn: _errandOn,
+            rideOn: _rideOn,
           ));
       messenger.showSnackBar(const SnackBar(content: Text('تسجّل ✓')));
     } catch (_) {
@@ -799,10 +817,37 @@ class _SettingsState extends State<_Settings> {
       key: _form,
       child: ListView(padding: const EdgeInsets.all(16), children: [
         Panel(
-          child: Text(
-              'مثال: كوموند 5 كم = ${money(live.priceFor(5))} · الليفرور ياخذ ${money(live.driverShare(live.priceFor(5)))}',
-              style: const TextStyle(fontWeight: FontWeight.w700)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+                'توصيل 5 كم = ${money(live.priceFor(5))} · الليفرور ياخذ ${money(live.driverShare(live.priceFor(5)))}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(
+                'تاكسي 5 كم = ${money(live.priceFor(5, OrderKind.ride))} · الشوفور ياخذ ${money(live.driverShare(live.priceFor(5, OrderKind.ride)))}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+          ]),
         ),
+        const Text('الخدمات اللي يشوفها الحريف', style: TextStyle(fontWeight: FontWeight.w800)),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('📦 بعث حاجة'),
+          value: _parcelOn,
+          onChanged: (v) => setState(() => _parcelOn = v),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('🛒 شري وجيب'),
+          value: _errandOn,
+          onChanged: (v) => setState(() => _errandOn = v),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('🚕 تاكسي (كرهبة، رخصة تاكسي)'),
+          value: _rideOn,
+          onChanged: (v) => setState(() => _rideOn = v),
+        ),
+        const Divider(height: 24),
+        const Text('أسوام التوصيل (موتو)', style: TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
         TextFormField(
             controller: _base, keyboardType: kb, validator: _valid,
             decoration: dec('سوم البداية', suffix: 'د.ت')),
@@ -814,7 +859,21 @@ class _SettingsState extends State<_Settings> {
         TextFormField(
             controller: _min, keyboardType: kb, validator: _valid,
             decoration: dec('أقل سوم للكوموند', suffix: 'د.ت')),
+        const Divider(height: 32),
+        const Text('أسوام التاكسي', style: TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        TextFormField(
+            controller: _rBase, keyboardType: kb, validator: _valid,
+            decoration: dec('سوم البداية', suffix: 'د.ت')),
         const SizedBox(height: 12),
+        TextFormField(
+            controller: _rKm, keyboardType: kb, validator: _valid,
+            decoration: dec('سوم الكيلومتر', suffix: 'د.ت')),
+        const SizedBox(height: 12),
+        TextFormField(
+            controller: _rMin, keyboardType: kb, validator: _valid,
+            decoration: dec('أقل سوم للكورسة', suffix: 'د.ت')),
+        const Divider(height: 32),
         TextFormField(
             controller: _com, keyboardType: kb,
             validator: (v) {

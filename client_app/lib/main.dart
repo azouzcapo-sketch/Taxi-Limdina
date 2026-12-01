@@ -415,7 +415,7 @@ class _BookingScreenState extends State<BookingScreen> {
     setState(() {
       _locating = false;
       _me = p ?? _me ?? defaultCenter;
-      if (_kind == OrderKind.parcel) {
+      if (_kind != OrderKind.errand) {
         _from ??= _me;
       } else {
         _to ??= _me;
@@ -429,7 +429,7 @@ class _BookingScreenState extends State<BookingScreen> {
     }
     final name = await placeName(p);
     if (!mounted || name == null) return;
-    final c = _kind == OrderKind.parcel ? _fromNote : _toNote;
+    final c = _kind != OrderKind.errand ? _fromNote : _toNote;
     if (c.text.isEmpty) c.text = name;
   }
 
@@ -441,7 +441,7 @@ class _BookingScreenState extends State<BookingScreen> {
       _query.clear();
       _fromNote.clear();
       _toNote.clear();
-      if (k == OrderKind.parcel) {
+      if (k != OrderKind.errand) {
         _from = _me;
         _to = null;
         _target = _Target.to;
@@ -459,7 +459,7 @@ class _BookingScreenState extends State<BookingScreen> {
     if (p == null) return;
     final name = await placeName(p);
     if (!mounted || name == null) return;
-    final c = _kind == OrderKind.parcel ? _fromNote : _toNote;
+    final c = _kind != OrderKind.errand ? _fromNote : _toNote;
     if (c.text.isEmpty) c.text = name;
   }
 
@@ -543,6 +543,7 @@ class _BookingScreenState extends State<BookingScreen> {
         recipientName: details.recipientName,
         recipientPhone: details.recipientPhone,
         budget: details.budget,
+        passengers: details.passengers,
       ));
     } catch (_) {
       if (!mounted) return;
@@ -597,13 +598,22 @@ class _BookingScreenState extends State<BookingScreen> {
     final app = context.watch<TaxiApp>();
     final ready = _from != null && _to != null;
     final km = ready ? roadKm(_from!, _to!) : 0.0;
-    final price = app.settings.priceFor(km);
+    final enabled = [for (final k in OrderKind.values) if (app.settings.isOn(k)) k];
+    if (enabled.isNotEmpty && !enabled.contains(_kind)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _setKind(enabled.first);
+      });
+    }
+    final price = app.settings.priceFor(km, _kind);
     final errand = _kind == OrderKind.errand;
-    final fromHint = errand ? 'منين نشريو؟ (حانوت، صيدلية…)' : 'منين ناخذوها؟';
-    final toHint = errand ? 'وين نجيبوها؟' : 'لوين نوصّلوها؟';
+    final ride = _kind == OrderKind.ride;
+    final fromHint = errand
+        ? 'منين نشريو؟ (حانوت، صيدلية…)'
+        : (ride ? 'وين انت؟' : 'منين ناخذوها؟');
+    final toHint = errand ? 'وين نجيبوها؟' : (ride ? 'لوين ماشي؟' : 'لوين نوصّلوها؟');
     final targetLabel = _target == _Target.from
-        ? (errand ? 'الحانوت' : 'بلاصة الأخذ')
-        : 'بلاصة التوصيل';
+        ? (errand ? 'الحانوت' : (ride ? 'بلاصتك' : 'بلاصة الأخذ'))
+        : (ride ? 'الوجهة' : 'بلاصة التوصيل');
     return Scaffold(
       appBar: AppBar(
         title: const Text('Limdina Express'),
@@ -631,7 +641,10 @@ class _BookingScreenState extends State<BookingScreen> {
         Container(
           color: TC.black,
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: SegmentedButton<OrderKind>(
+          child: enabled.isEmpty
+              ? const Text('الخدمات مسكّرة توا. عاود بعد شوية.',
+                  style: TextStyle(color: Colors.white))
+              : SegmentedButton<OrderKind>(
             showSelectedIcon: false,
             style: SegmentedButton.styleFrom(
               foregroundColor: Colors.white,
@@ -639,17 +652,18 @@ class _BookingScreenState extends State<BookingScreen> {
               selectedBackgroundColor: TC.yellow,
               side: const BorderSide(color: TC.black2),
             ),
-            segments: const [
-              ButtonSegment(
-                  value: OrderKind.parcel,
-                  icon: Icon(Icons.inventory_2_outlined),
-                  label: Text('بعث حاجة')),
-              ButtonSegment(
-                  value: OrderKind.errand,
-                  icon: Icon(Icons.shopping_bag_outlined),
-                  label: Text('شري وجيب')),
+            segments: [
+              for (final k in enabled)
+                ButtonSegment(
+                    value: k,
+                    icon: Icon(switch (k) {
+                      OrderKind.parcel => Icons.inventory_2_outlined,
+                      OrderKind.errand => Icons.shopping_bag_outlined,
+                      OrderKind.ride => Icons.local_taxi_outlined,
+                    }),
+                    label: Text(k.label)),
             ],
-            selected: {_kind},
+            selected: {enabled.contains(_kind) ? _kind : (enabled.isEmpty ? _kind : enabled.first)},
             onSelectionChanged: (v) => _setKind(v.first),
           ),
         ),
@@ -661,7 +675,9 @@ class _BookingScreenState extends State<BookingScreen> {
               onTap: _onTap,
               pins: [
                 if (_from != null)
-                  MapPin(_from!, errand ? Icons.storefront : Icons.inventory_2, TC.black),
+                  MapPin(_from!,
+                      errand ? Icons.storefront : (ride ? Icons.person_pin_circle : Icons.inventory_2),
+                      TC.black),
                 if (_to != null) MapPin(_to!, Icons.flag, TC.red),
               ],
             ),
@@ -746,7 +762,7 @@ class _BookingScreenState extends State<BookingScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             _pointRow(
                 t: _Target.from,
-                icon: errand ? Icons.storefront : Icons.inventory_2,
+                icon: errand ? Icons.storefront : (ride ? Icons.person_pin_circle : Icons.inventory_2),
                 color: TC.black,
                 hint: fromHint,
                 note: _fromNote,
@@ -764,7 +780,8 @@ class _BookingScreenState extends State<BookingScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(children: [
-                  Text('تقريبا $km كم · التوصيل', style: const TextStyle(color: TC.muted)),
+                  Text('تقريبا $km كم · ${ride ? 'الكورسة' : 'التوصيل'}',
+                      style: const TextStyle(color: TC.muted)),
                   const Spacer(),
                   Text(money(price),
                       style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
@@ -776,7 +793,7 @@ class _BookingScreenState extends State<BookingScreen> {
                   foregroundColor: TC.black,
                   minimumSize: const Size.fromHeight(54)),
               onPressed: ready ? () => _continue(app, km, price) : null,
-              icon: const Icon(Icons.delivery_dining),
+              icon: Icon(ride ? Icons.local_taxi : Icons.delivery_dining),
               label: Text(ready
                   ? 'كمّل · ${money(price)}'
                   : 'حدّد ${_from == null ? fromHint.replaceAll('؟', '') : toHint.replaceAll('؟', '')}'),
@@ -785,7 +802,7 @@ class _BookingScreenState extends State<BookingScreen> {
             Text(
                 errand
                     ? 'تخلّص الليفرور كاش: السلعة + التوصيل'
-                    : 'الخلاص كاش للليفرور',
+                    : (ride ? 'الخلاص كاش للتاكسي' : 'الخلاص كاش للليفرور'),
                 style: const TextStyle(color: TC.muted, fontSize: 12)),
           ]),
         ),
@@ -799,7 +816,9 @@ class _Details {
   final String recipientName;
   final String recipientPhone;
   final double? budget;
-  const _Details(this.item, this.recipientName, this.recipientPhone, this.budget);
+  final int passengers;
+  const _Details(this.item, this.recipientName, this.recipientPhone, this.budget,
+      [this.passengers = 1]);
 }
 
 /// Ce qu'il faut transporter ou acheter, avant d'envoyer la demande.
@@ -813,6 +832,7 @@ class _DetailsSheet extends StatefulWidget {
 
 class _DetailsSheetState extends State<_DetailsSheet> {
   final _form = GlobalKey<FormState>();
+  int _passengers = 1;
   final _item = TextEditingController();
   final _rName = TextEditingController();
   final _rPhone = TextEditingController();
@@ -829,6 +849,7 @@ class _DetailsSheetState extends State<_DetailsSheet> {
   @override
   Widget build(BuildContext context) {
     final errand = widget.kind == OrderKind.errand;
+    final ride = widget.kind == OrderKind.ride;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
       child: Form(
@@ -838,21 +859,46 @@ class _DetailsSheetState extends State<_DetailsSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(errand ? 'شنوة نشريولك؟' : 'شنوة نوصّلو؟',
+              Text(ride ? 'قدّاش من واحد؟' : (errand ? 'شنوة نشريولك؟' : 'شنوة نوصّلو؟'),
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 12),
+              if (ride) ...[
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  IconButton.outlined(
+                    tooltip: 'نقّص',
+                    onPressed: _passengers > 1 ? () => setState(() => _passengers--) : null,
+                    icon: const Icon(Icons.remove),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: Text('$_passengers',
+                        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+                  ),
+                  IconButton.outlined(
+                    tooltip: 'زيد',
+                    onPressed: _passengers < 4 ? () => setState(() => _passengers++) : null,
+                    icon: const Icon(Icons.add),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+              ],
               TextFormField(
                 controller: _item,
-                maxLines: 3,
+                maxLines: ride ? 2 : 3,
                 decoration: InputDecoration(
-                  hintText: errand
-                      ? 'مثلا: 2 خبز، حليب، دواء (ورقة الطبيب عند الليفرور)…'
-                      : 'مثلا: ظرف أوراق، مفاتيح، كرتونة صغيرة…',
+                  hintText: ride
+                      ? 'ملاحظة للشوفور (اختياري): مثلا قدّام الباب الكبير'
+                      : (errand
+                          ? 'مثلا: 2 خبز، حليب، دواء (ورقة الطبيب عند الليفرور)…'
+                          : 'مثلا: ظرف أوراق، مفاتيح، كرتونة صغيرة…'),
                 ),
-                validator: (v) => (v == null || v.trim().length < 3) ? 'اكتب شنوة' : null,
+                validator: (v) =>
+                    (!ride && (v == null || v.trim().length < 3)) ? 'اكتب شنوة' : null,
               ),
               const SizedBox(height: 12),
-              if (errand)
+              if (ride)
+                const SizedBox.shrink()
+              else if (errand)
                 TextFormField(
                   controller: _budget,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -882,11 +928,13 @@ class _DetailsSheetState extends State<_DetailsSheet> {
                   decoration: const InputDecoration(labelText: 'تليفونو'),
                 ),
               ],
-              const SizedBox(height: 10),
-              const Text(
-                'ممنوع: أشخاص، فلوس كاش، سلاح، مواد خطيرة ولا ممنوعة، وحيوانات.',
-                style: TextStyle(color: TC.red, fontSize: 12),
-              ),
+              if (!ride) ...[
+                const SizedBox(height: 10),
+                const Text(
+                  'الموتو تنقل حوايج برك. ممنوع: أشخاص، فلوس كاش، سلاح، مواد خطيرة ولا ممنوعة، وحيوانات.',
+                  style: TextStyle(color: TC.red, fontSize: 12),
+                ),
+              ],
               const SizedBox(height: 14),
               FilledButton(
                 style: FilledButton.styleFrom(
@@ -902,10 +950,11 @@ class _DetailsSheetState extends State<_DetailsSheet> {
                       _rName.text.trim(),
                       _rPhone.text.trim(),
                       errand ? double.tryParse(_budget.text.trim().replaceAll(',', '.')) : null,
+                      _passengers,
                     ),
                   );
                 },
-                child: Text('اطلب ليفرور · ${money(widget.price)}'),
+                child: Text('${ride ? 'اطلب تاكسي' : 'اطلب ليفرور'} · ${money(widget.price)}'),
               ),
             ],
           ),
@@ -957,7 +1006,10 @@ class _RideScreenState extends State<RideScreen> {
     if (old.ride.id == r.id && old.ride.status != r.status) {
       switch (r.status) {
         case RideStatus.accepted:
-          Notifier.show('ليفرور قبل الكوموند 🏍️', '${r.driverName ?? ''} ماشي ${r.kind == OrderKind.errand ? 'يشري' : 'ياخذ الحاجة'}.');
+          Notifier.show(r.kind == OrderKind.ride ? 'التاكسي جاي ليك 🚕' : 'ليفرور قبل الكوموند 🏍️',
+              '${r.driverName ?? ''} ${r.kind == OrderKind.ride ? 'قبل الكورسة' : (r.kind == OrderKind.errand ? 'ماشي يشري' : 'ماشي ياخذ الحاجة')}.');
+        case RideStatus.arrived when r.kind == OrderKind.ride:
+          Notifier.show('التاكسي وصل', '${r.driverName ?? ''} يستنّى فيك.');
         case RideStatus.started:
           Notifier.show('الكوموند في الطريق ليك',
               r.kind == OrderKind.errand && r.itemsCost != null
@@ -984,10 +1036,18 @@ class _RideScreenState extends State<RideScreen> {
             center: r.driverPos ?? r.pickup,
             zoom: 14,
             pins: [
-              MapPin(r.pickup,
-                  r.kind == OrderKind.errand ? Icons.storefront : Icons.inventory_2, TC.black),
+              MapPin(
+                  r.pickup,
+                  switch (r.kind) {
+                    OrderKind.errand => Icons.storefront,
+                    OrderKind.ride => Icons.person_pin_circle,
+                    OrderKind.parcel => Icons.inventory_2,
+                  },
+                  TC.black),
               MapPin(r.dest, Icons.flag, TC.red),
-              if (r.driverPos != null) MapPin(r.driverPos!, Icons.two_wheeler, TC.yellowDark),
+              if (r.driverPos != null)
+                MapPin(r.driverPos!,
+                    r.kind == OrderKind.ride ? Icons.local_taxi : Icons.two_wheeler, TC.yellowDark),
             ],
           ),
         ),
@@ -1004,36 +1064,42 @@ class _RideScreenState extends State<RideScreen> {
                   child: SizedBox(
                       width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5)),
                 ),
-              Expanded(child: Text(r.status.label, style: Theme.of(context).textTheme.titleLarge)),
+              Expanded(child: Text(r.statusText, style: Theme.of(context).textTheme.titleLarge)),
             ]),
             const SizedBox(height: 10),
             if (r.driverName != null)
               Panel(
                 child: Row(children: [
                   const CircleAvatar(
-                      backgroundColor: TC.yellow, child: Icon(Icons.two_wheeler, color: TC.black)),
+                      backgroundColor: TC.yellow,
+                      child: Icon(r.kind == OrderKind.ride ? Icons.local_taxi : Icons.two_wheeler,
+                          color: TC.black)),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(r.driverName!, style: const TextStyle(fontWeight: FontWeight.w800)),
                       PhoneLine(phone: r.driverPhone ?? ''),
-                      Text(r.driverRating == null ? 'ليفرور جديد' : '★ ${r.driverRating}',
+                      Text(r.driverRating == null ? 'جديد معانا' : '★ ${r.driverRating}',
                           style: const TextStyle(color: TC.yellowDark, fontWeight: FontWeight.w700)),
-                      Text('موتو: ${r.driverPlate ?? ''}',
+                      Text('${r.kind == OrderKind.ride ? 'الكرهبة' : 'الموتو'}: ${r.driverPlate ?? ''}',
                           textDirection: TextDirection.rtl,
                           style: const TextStyle(color: TC.muted, fontSize: 13)),
                     ]),
                   ),
-                  CallButton(phone: r.driverPhone ?? '', tooltip: 'كلّم الليفرور'),
+                  CallButton(phone: r.driverPhone ?? '', tooltip: 'كلّم'),
                 ]),
               ),
-            Text('${r.kind.label}: ${r.item}', style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+                r.kind == OrderKind.ride
+                    ? 'تاكسي · ${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}${r.item.isEmpty ? '' : ' · ${r.item}'}'
+                    : '${r.kind.label}: ${r.item}',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
             Text(
                 '${r.pickupLabel.isEmpty ? 'على الكارطة' : r.pickupLabel} ← ${r.destLabel.isEmpty ? 'على الكارطة' : r.destLabel} · ${r.distanceKm} كم',
                 style: const TextStyle(color: TC.muted, fontSize: 13)),
             const SizedBox(height: 8),
             Row(children: [
-              const Expanded(child: Text('التوصيل')),
+              Expanded(child: Text(r.kind == OrderKind.ride ? 'الكورسة' : 'التوصيل')),
               Text(money(r.price), style: const TextStyle(fontWeight: FontWeight.w700)),
             ]),
             if (r.kind == OrderKind.errand)

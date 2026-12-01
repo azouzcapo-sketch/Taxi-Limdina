@@ -93,11 +93,13 @@ class _DriverSignupState extends State<DriverSignup> {
   late final _phone = TextEditingController(text: app.local['phone']);
   late final _plate = TextEditingController(text: app.local['plate']);
   late final _moto = TextEditingController(text: app.local['moto']);
+  late final _license = TextEditingController(text: app.local['taxiLicense']);
+  late Vehicle _vehicle = app.local['vehicle'] == 'car' ? Vehicle.car : Vehicle.moto;
   bool _busy = false;
 
   @override
   void dispose() {
-    for (final c in [_name, _phone, _plate, _moto]) {
+    for (final c in [_name, _phone, _plate, _moto, _license]) {
       c.dispose();
     }
     super.dispose();
@@ -111,10 +113,17 @@ class _DriverSignupState extends State<DriverSignup> {
       'phone': _phone.text.trim(),
       'plate': _plate.text.trim(),
       'moto': _moto.text.trim(),
+      'vehicle': _vehicle.name,
+      'taxiLicense': _vehicle == Vehicle.car ? _license.text.trim() : '',
     };
     try {
       await app.repo.registerDriver(
-          name: values['name']!, phone: values['phone']!, plate: values['plate']!, moto: values['moto']!);
+          name: values['name']!,
+          phone: values['phone']!,
+          plate: values['plate']!,
+          moto: values['moto']!,
+          vehicle: _vehicle,
+          taxiLicense: values['taxiLicense']!);
       await app.saveLocal(values);
       if (mounted && widget.editing) Navigator.pop(context);
     } catch (_) {
@@ -150,6 +159,39 @@ const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize:
               const Text('سجّل باش تخدم معانا', style: TextStyle(color: TC.onDarkMuted)),
               const SizedBox(height: 28),
             ],
+            const Text('شنوة تسوق؟',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            SegmentedButton<Vehicle>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                foregroundColor: Colors.white,
+                selectedForegroundColor: TC.black,
+                selectedBackgroundColor: TC.yellow,
+                side: const BorderSide(color: TC.black2),
+              ),
+              segments: const [
+                ButtonSegment(
+                    value: Vehicle.moto,
+                    icon: Icon(Icons.two_wheeler),
+                    label: Text('موتو (توصيل)')),
+                ButtonSegment(
+                    value: Vehicle.car,
+                    icon: Icon(Icons.local_taxi),
+                    label: Text('تاكسي (كرهبة)')),
+              ],
+              selected: {_vehicle},
+              // Le véhicule est validé par l'admin : il ne change plus après l'inscription.
+              onSelectionChanged:
+                  widget.editing ? null : (v) => setState(() => _vehicle = v.first),
+            ),
+            const SizedBox(height: 6),
+            Text(
+                _vehicle == Vehicle.car
+                    ? 'التاكسي ياخذ الكورسات والتوصيل الكل. لازم رخصة تاكسي.'
+                    : 'الموتو تاخذ التوصيل برك (colis وشري وجيب)، موش عباد.',
+                style: const TextStyle(color: TC.onDarkMuted, fontSize: 12)),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _name,
               decoration: const InputDecoration(labelText: 'الإسم واللقب'),
@@ -168,14 +210,27 @@ const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize:
             const SizedBox(height: 12),
             TextFormField(
               controller: _plate,
-              decoration: const InputDecoration(labelText: 'نومرو الموتو (matricule)'),
+              decoration: InputDecoration(
+                  labelText: _vehicle == Vehicle.car
+                      ? 'نومرو الكرهبة (matricule)'
+                      : 'نومرو الموتو (matricule)'),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'لازم' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _moto,
-              decoration: const InputDecoration(labelText: 'نوع الموتو واللون'),
+              decoration: InputDecoration(
+                  labelText: _vehicle == Vehicle.car ? 'نوع الكرهبة واللون' : 'نوع الموتو واللون'),
             ),
+            if (_vehicle == Vehicle.car) ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _license,
+                readOnly: widget.editing,
+                decoration: const InputDecoration(labelText: 'نومرو رخصة التاكسي'),
+                validator: (v) => (v == null || v.trim().length < 3) ? 'لازم رخصة تاكسي' : null,
+              ),
+            ],
             const SizedBox(height: 24),
             FilledButton(
               style: FilledButton.styleFrom(
@@ -222,6 +277,7 @@ class _DriverHomeState extends State<DriverHome> {
       _seen = {...?seen, ...ids};
       if (seen == null || !widget.driver.online || _activeRideId != null) return;
       for (final r in rides) {
+        if (!widget.driver.canDo(r.kind)) continue;
         if (!seen.contains(r.id)) {
           Notifier.show('كوموند جديدة · ${money(r.price)}',
               '${r.pickupLabel.isEmpty ? 'حريف' : r.pickupLabel} ← ${r.destLabel.isEmpty ? '' : r.destLabel} (${r.distanceKm} كم)');
@@ -285,7 +341,8 @@ class _DriverHomeState extends State<DriverHome> {
           appBar: AppBar(
             title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(d.name),
-              Text(d.ratingLabel, style: const TextStyle(fontSize: 12, color: TC.yellow)),
+              Text('${d.vehicleLabel} · ${d.ratingLabel}',
+                  style: const TextStyle(fontSize: 12, color: TC.yellow)),
             ]),
             actions: [
               IconButton(
@@ -333,7 +390,9 @@ class _DriverHomeState extends State<DriverHome> {
                   : StreamBuilder<List<Ride>>(
                       stream: app.repo.watchOpenRides(),
                       builder: (context, s2) {
-                        var open = s2.data ?? const <Ride>[];
+                        var open = (s2.data ?? const <Ride>[])
+                            .where((r) => d.canDo(r.kind))
+                            .toList();
                         if (_pos != null) {
                           open = [...open]..sort((a, b) =>
                               roadKm(_pos!, a.pickup).compareTo(roadKm(_pos!, b.pickup)));
@@ -406,7 +465,10 @@ class _RequestCardState extends State<_RequestCard> {
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         ]),
         const SizedBox(height: 6),
-        Text('${r.kind.label}: ${r.item}',
+        Text(
+            r.kind == OrderKind.ride
+                ? '🚕 تاكسي · ${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}${r.item.isEmpty ? '' : ' · ${r.item}'}'
+                : '${r.kind.label}: ${r.item}',
             style: const TextStyle(fontWeight: FontWeight.w700)),
         if (r.kind == OrderKind.errand)
           Text('تخلّص السلعة من جيبك (حتى ${money(r.budget ?? 0)})، والحريف يرجّعهالك',
@@ -463,9 +525,16 @@ class DriverRideScreen extends StatelessWidget {
     final r = ride;
     final goingToClient = r.status == RideStatus.accepted || r.status == RideStatus.arrived;
     final errand = r.kind == OrderKind.errand;
+    final taxi = r.kind == OrderKind.ride;
     final (String next, RideStatus? nextStatus) = switch (r.status) {
-      RideStatus.accepted => (errand ? 'وصلت للحانوت' : 'وصلت لبلاصة الأخذ', RideStatus.arrived),
-      RideStatus.arrived => (errand ? 'شريت، ماشي نوصّل' : 'خذيت الحاجة، ماشي نوصّل', RideStatus.started),
+      RideStatus.accepted => (
+          errand ? 'وصلت للحانوت' : (taxi ? 'وصلت للحريف' : 'وصلت لبلاصة الأخذ'),
+          RideStatus.arrived
+        ),
+      RideStatus.arrived => (
+          errand ? 'شريت، ماشي نوصّل' : (taxi ? 'الحريف ركب، نبداو' : 'خذيت الحاجة، ماشي نوصّل'),
+          RideStatus.started
+        ),
       RideStatus.started => ('وصلت · خلّصني ${money(r.totalToPay)}', RideStatus.completed),
       _ => ('', null),
     };
@@ -492,7 +561,9 @@ class DriverRideScreen extends StatelessWidget {
             center: myPos ?? r.pickup,
             zoom: 14,
             pins: [
-              MapPin(r.pickup, errand ? Icons.storefront : Icons.inventory_2, TC.black),
+              MapPin(r.pickup,
+                  errand ? Icons.storefront : (taxi ? Icons.person_pin_circle : Icons.inventory_2),
+                  TC.black),
               MapPin(r.dest, Icons.flag, TC.red),
               if (myPos != null) MapPin(myPos!, Icons.two_wheeler, TC.yellowDark),
             ],
@@ -506,9 +577,10 @@ class DriverRideScreen extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(
                 switch (r.status) {
-                  RideStatus.accepted => errand ? 'امشي للحانوت واشري' : 'امشي خوذ الحاجة',
-                  RideStatus.arrived => errand ? 'اشري الحوايج' : 'خوذ الحاجة',
-                  RideStatus.started => 'وصّلها للحريف',
+                  RideStatus.accepted =>
+                    errand ? 'امشي للحانوت واشري' : (taxi ? 'امشي للحريف' : 'امشي خوذ الحاجة'),
+                  RideStatus.arrived => errand ? 'اشري الحوايج' : (taxi ? 'استنّى الحريف' : 'خوذ الحاجة'),
+                  RideStatus.started => taxi ? 'وصّل الحريف' : 'وصّلها للحريف',
                   _ => r.status.label,
                 },
                 style: Theme.of(context).textTheme.titleLarge),
@@ -516,7 +588,11 @@ class DriverRideScreen extends StatelessWidget {
             Panel(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${r.kind.label}:', style: const TextStyle(color: TC.muted, fontSize: 12)),
-                Text(r.item, style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(
+                    taxi
+                        ? '${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}${r.item.isEmpty ? '' : ' · ${r.item}'}'
+                        : r.item,
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
                 if (errand)
                   Text(
                       r.itemsCost != null
@@ -553,7 +629,9 @@ class DriverRideScreen extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: () => navigateTo(goingToClient ? r.pickup : r.dest),
                   icon: const Icon(Icons.navigation_outlined),
-                  label: Text(goingToClient ? 'الطريق لبلاصة الأخذ' : 'الطريق للوجهة'),
+                  label: Text(goingToClient
+                      ? (taxi ? 'الطريق للحريف' : 'الطريق لبلاصة الأخذ')
+                      : 'الطريق للوجهة'),
                 ),
               ),
             ]),

@@ -1,6 +1,6 @@
 # Limdina Express
 
-Livraison à moto (colis et achats) en 3 applications Android séparées (interface en arabe tunisien) :
+Livraison à moto (colis et achats) et taxi voiture (chauffeurs avec licence) en 3 applications Android séparées (interface en arabe tunisien) :
 
 | Dossier | Application | Rôle |
 |---|---|---|

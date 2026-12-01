@@ -124,6 +124,8 @@ class TaxiRepo {
     required String phone,
     required String plate,
     required String moto,
+    Vehicle vehicle = Vehicle.moto,
+    String taxiLicense = '',
   }) async {
     final ref = _c('drivers').doc(uid);
     final exists = (await ref.get()).exists;
@@ -132,6 +134,8 @@ class TaxiRepo {
       'phone': phone,
       'plate': plate,
       'moto': moto,
+      'vehicle': vehicle.name,
+      'taxiLicense': taxiLicense,
       if (!exists) 'status': DriverStatus.pending.name,
       if (!exists) 'online': false,
       'seenAt': _now,

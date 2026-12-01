@@ -14,21 +14,44 @@ class GeoPoint2 {
 
 class TaxiSettings {
   final String adminPin;
+  // Livraison (colis et achats)
   final double baseFare;
   final double perKm;
   final double minFare;
+  // Taxi (voiture)
+  final double rideBase;
+  final double ridePerKm;
+  final double rideMin;
   final double commissionPercent;
+  // Services ouverts aux clients
+  final bool parcelOn;
+  final bool errandOn;
+  final bool rideOn;
   const TaxiSettings({
     required this.adminPin,
     required this.baseFare,
     required this.perKm,
     required this.minFare,
     required this.commissionPercent,
+    this.rideBase = 2.5,
+    this.ridePerKm = 1.0,
+    this.rideMin = 4.0,
+    this.parcelOn = true,
+    this.errandOn = true,
+    this.rideOn = true,
   });
 
-  double priceFor(double km) {
-    final p = baseFare + perKm * km;
-    final v = p < minFare ? minFare : p;
+  bool isOn(OrderKind k) => switch (k) {
+        OrderKind.parcel => parcelOn,
+        OrderKind.errand => errandOn,
+        OrderKind.ride => rideOn,
+      };
+
+  double priceFor(double km, [OrderKind kind = OrderKind.parcel]) {
+    final ride = kind == OrderKind.ride;
+    final p = (ride ? rideBase : baseFare) + (ride ? ridePerKm : perKm) * km;
+    final min = ride ? rideMin : minFare;
+    final v = p < min ? min : p;
     return (v * 2).ceil() / 2; // arrondi au demi-dinar
   }
 
@@ -39,18 +62,31 @@ class TaxiSettings {
         'baseFare': baseFare,
         'perKm': perKm,
         'minFare': minFare,
+        'rideBase': rideBase,
+        'ridePerKm': ridePerKm,
+        'rideMin': rideMin,
         'commissionPercent': commissionPercent,
+        'parcelOn': parcelOn,
+        'errandOn': errandOn,
+        'rideOn': rideOn,
       };
 
   static TaxiSettings fromMap(Map<String, dynamic>? m, TaxiSettings d) {
     if (m == null) return d;
     double n(String k, double def) => (m[k] as num?)?.toDouble() ?? def;
+    bool b(String k, bool def) => (m[k] as bool?) ?? def;
     return TaxiSettings(
       adminPin: (m['adminPin'] as String?) ?? d.adminPin,
       baseFare: n('baseFare', d.baseFare),
       perKm: n('perKm', d.perKm),
       minFare: n('minFare', d.minFare),
+      rideBase: n('rideBase', d.rideBase),
+      ridePerKm: n('ridePerKm', d.ridePerKm),
+      rideMin: n('rideMin', d.rideMin),
       commissionPercent: n('commissionPercent', d.commissionPercent),
+      parcelOn: b('parcelOn', d.parcelOn),
+      errandOn: b('errandOn', d.errandOn),
+      rideOn: b('rideOn', d.rideOn),
     );
   }
 }
@@ -99,6 +135,8 @@ class Driver {
   final DateTime? seenAt;
   final double ratingSum;
   final int ratingCount;
+  final Vehicle vehicle;
+  final String taxiLicense;
   const Driver({
     required this.id,
     required this.name,
@@ -111,7 +149,13 @@ class Driver {
     this.seenAt,
     this.ratingSum = 0,
     this.ratingCount = 0,
+    this.vehicle = Vehicle.moto,
+    this.taxiLicense = '',
   });
+
+  /// Un taxi (voiture) fait aussi les livraisons ; une moto, seulement les livraisons.
+  bool canDo(OrderKind k) => k.isDelivery || vehicle == Vehicle.car;
+  String get vehicleLabel => vehicle == Vehicle.car ? 'تاكسي' : 'موتو';
 
   double? get rating => ratingCount == 0 ? null : ratingSum / ratingCount;
   String get ratingLabel =>
@@ -132,18 +176,31 @@ class Driver {
             : DateTime.fromMillisecondsSinceEpoch((m['seenAt'] as num).toInt()),
         ratingSum: (m['ratingSum'] as num?)?.toDouble() ?? 0,
         ratingCount: (m['ratingCount'] as num?)?.toInt() ?? 0,
+        vehicle: m['vehicle'] == 'car' ? Vehicle.car : Vehicle.moto,
+        taxiLicense: '${m['taxiLicense'] ?? ''}',
       );
 }
 
-/// Deux services : envoyer un colis, ou faire acheter quelque chose.
-enum OrderKind { parcel, errand }
+/// Trois services : envoyer un colis, faire acheter, ou un taxi (voiture).
+enum OrderKind { parcel, errand, ride }
 
 extension OrderKindX on OrderKind {
   String get label => switch (this) {
         OrderKind.parcel => 'بعث حاجة',
         OrderKind.errand => 'شري وجيب',
+        OrderKind.ride => 'تاكسي',
       };
+  bool get isDelivery => this != OrderKind.ride;
 }
+
+OrderKind orderKindFrom(Object? v) => switch (v) {
+      'errand' => OrderKind.errand,
+      'ride' => OrderKind.ride,
+      _ => OrderKind.parcel,
+    };
+
+/// Véhicule du livreur / chauffeur.
+enum Vehicle { moto, car }
 
 /// Statut d'une livraison (nom de classe historique : Ride).
 enum RideStatus { requested, accepted, arrived, started, completed, cancelled }
@@ -206,6 +263,8 @@ class Ride {
   /// Achats : plafond donné par le client, puis montant réel payé par le livreur.
   final double? budget;
   final double? itemsCost;
+  /// Taxi : nombre de passagers.
+  final int passengers;
 
   const Ride({
     required this.id,
@@ -237,7 +296,20 @@ class Ride {
     this.recipientPhone = '',
     this.budget,
     this.itemsCost,
+    this.passengers = 1,
   });
+
+  /// Statut lisible par le client, selon le service.
+  String get statusText => kind == OrderKind.ride
+      ? switch (status) {
+          RideStatus.requested => 'نلوّجو على تاكسي…',
+          RideStatus.accepted => 'التاكسي جاي ليك',
+          RideStatus.arrived => 'التاكسي وصل، يستنّى فيك',
+          RideStatus.started => 'في الطريق',
+          RideStatus.completed => 'وصلت ✓',
+          RideStatus.cancelled => 'تلغات',
+        }
+      : status.label;
 
   /// Ce que le client paie en cash au livreur.
   double get totalToPay => price + (itemsCost ?? 0);
@@ -260,6 +332,7 @@ class Ride {
         'recipientName': recipientName,
         'recipientPhone': recipientPhone,
         if (budget != null) 'budget': budget,
+        if (kind == OrderKind.ride) 'passengers': passengers,
         'status': RideStatus.requested.name,
         'createdAtMs': createdAt.millisecondsSinceEpoch,
       };
@@ -289,12 +362,13 @@ class Ride {
         ratingComment: m['ratingComment'] as String?,
         cancelReason: m['cancelReason'] as String?,
         driverRating: (m['driverRating'] as num?)?.toDouble(),
-        kind: m['kind'] == 'errand' ? OrderKind.errand : OrderKind.parcel,
+        kind: orderKindFrom(m['kind']),
         item: '${m['item'] ?? ''}',
         recipientName: '${m['recipientName'] ?? ''}',
         recipientPhone: '${m['recipientPhone'] ?? ''}',
         budget: (m['budget'] as num?)?.toDouble(),
         itemsCost: (m['itemsCost'] as num?)?.toDouble(),
+        passengers: (m['passengers'] as num?)?.toInt() ?? 1,
         completedAt: (m['completedAtMs'] as num?) == null
             ? null
             : DateTime.fromMillisecondsSinceEpoch((m['completedAtMs'] as num).toInt()),

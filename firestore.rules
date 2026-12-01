@@ -64,7 +64,8 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.online == false;
       allow update: if isAdmin()
-        // Le chauffeur modifie ses infos, sa position, en ligne / hors ligne (pas son statut).
+        // Le chauffeur modifie ses infos, sa position, en ligne / hors ligne
+        // (pas son statut, ni son véhicule ni sa licence taxi : l'admin les a validés).
         || (signedIn() && me() == uid
             && onlyChanges(['name', 'phone', 'plate', 'moto', 'online', 'position', 'seenAt']))
         // Un client ajoute sa note (une étoile de 1 à 5 à la fois).
