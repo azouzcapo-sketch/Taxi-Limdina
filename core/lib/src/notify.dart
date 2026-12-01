@@ -9,11 +9,13 @@ class Notifier {
   static bool _ready = false;
   static int _id = 0;
 
-  static Future<void> init() async {
+  static Future<void> init({bool askPermission = true}) async {
     try {
       await _plugin.initialize(const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ));
+      _ready = true;
+      if (!askPermission) return;
       await _plugin
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
           ?.requestNotificationsPermission();
@@ -21,12 +23,12 @@ class Notifier {
     } catch (_) {}
   }
 
-  static Future<void> show(String title, String body) async {
-    HapticFeedback.heavyImpact();
+  static Future<void> show(String title, String body, {int? id}) async {
+    try { HapticFeedback.heavyImpact(); } catch (_) {}
     if (!_ready) return;
     try {
       await _plugin.show(
-        _id++ % 1000,
+        id ?? _id++ % 1000,
         title,
         body,
         const NotificationDetails(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:tl_core/tl_core.dart';
+import 'online_service.dart';
 
 Future<void> main() => runTaxiApp(
       title: 'Limdina Express Livreur',
@@ -272,6 +273,7 @@ class _DriverHomeState extends State<DriverHome> {
     super.initState();
     _tick();
     _timer = Timer.periodic(Duration(seconds: 20), (_) => _tick());
+    if (widget.driver.online) OnlineService.start();
     // Alerte (son + notification) à chaque nouvelle demande quand en ligne.
     _alerts = app.repo.watchOpenRides().listen((rides) {
       final ids = rides.map((r) => r.id).toSet();
@@ -281,8 +283,11 @@ class _DriverHomeState extends State<DriverHome> {
       for (final r in rides) {
         if (!widget.driver.canTake(r)) continue;
         if (!seen.contains(r.id)) {
-          Notifier.show(tr('كوموند جديدة · ${money(r.price)}', 'Nouvelle commande · ${money(r.price)}'),
+          OnlineService.running.then((on) {
+            if (on) return; // le service « en ligne » envoie déjà la notification
+            Notifier.show(tr('كوموند جديدة · ${money(r.price)}', 'Nouvelle commande · ${money(r.price)}'),
               tr('${r.pickupLabel.isEmpty ? tr('حريف', 'client') : r.pickupLabel} ← ${r.destLabel.isEmpty ? '' : r.destLabel} (${r.distanceKm} كم)', '${r.pickupLabel.isEmpty ? tr('حريف', 'client') : r.pickupLabel} ← ${r.destLabel.isEmpty ? '' : r.destLabel} (${r.distanceKm} km)'));
+          });
           break;
         }
       }
@@ -311,6 +316,11 @@ class _DriverHomeState extends State<DriverHome> {
     final p = on ? await currentPosition() : null;
     if (p != null) setState(() => _pos = p);
     await app.repo.setOnline(widget.driver.id, on, p);
+    if (on) {
+      await OnlineService.start();
+    } else {
+      await OnlineService.stop();
+    }
   }
 
   @override

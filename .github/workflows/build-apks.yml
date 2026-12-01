@@ -48,6 +48,10 @@ jobs:
           m=android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.VIBRATE"/>\n    <application#' "$m"
           sed -i -E 's#android:label="[^"]*"#android:label="${{ matrix.label }}"#' "$m"
+          if [ "${{ matrix.app }}" = "driver" ]; then
+            sed -i 's#<application#<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n    <application#' "$m"
+            sed -i 's#</application>#    <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService" android:foregroundServiceType="location" android:exported="false"/>\n    </application>#' "$m"
+          fi
           grep -n "label\|permission" "$m"
       - run: flutter pub get
       - name: App icon
@@ -63,5 +67,5 @@ jobs:
           while IFS= read -r line; do echo "::error::${line:0:400}"; done < errors.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: limdina-express-${{ matrix.app }}-v2.3.2
+          name: limdina-express-${{ matrix.app }}-v2.4.0
           path: ${{ matrix.app }}_app/build/app/outputs/flutter-apk/app-release.apk
