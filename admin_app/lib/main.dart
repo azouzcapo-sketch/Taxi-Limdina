@@ -93,7 +93,7 @@ class _AdminHomeState extends State<AdminHome> {
   @override
   Widget build(BuildContext context) {
     final app = context.read<TaxiApp>();
-    const titles = [tr('الإحصائيات', 'Statistiques'), tr('الكوموندات', 'Commandes'), tr('الحرفاء', 'Clients'), tr('الليفرورات', 'Livreurs'), tr('الأسوام والإعدادات', 'Tarifs et réglages')];
+    final titles = [tr('الإحصائيات', 'Statistiques'), tr('الكوموندات', 'Commandes'), tr('الحرفاء', 'Clients'), tr('الليفرورات', 'Livreurs'), tr('الأسوام والإعدادات', 'Tarifs et réglages')];
     return StreamBuilder<List<Ride>>(
       stream: app.repo.watchAllRides(),
       builder: (context, rs) => StreamBuilder<List<Driver>>(
