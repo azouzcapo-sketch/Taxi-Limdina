@@ -1070,7 +1070,7 @@ class _RideScreenState extends State<RideScreen> {
             if (r.driverName != null)
               Panel(
                 child: Row(children: [
-                  const CircleAvatar(
+                  CircleAvatar(
                       backgroundColor: TC.yellow,
                       child: Icon(r.kind == OrderKind.ride ? Icons.local_taxi : Icons.two_wheeler,
                           color: TC.black)),
