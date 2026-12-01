@@ -19,6 +19,7 @@ class ClientRoot extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.watch<TaxiApp>();
     if (app.uid.isEmpty) return ClientLogin();
+    if (!app.repo.emailVerified) return _VerifyEmail();
     if (app.local['uid'] != app.uid) return _ProfileLoader(uid: app.uid);
     return StreamBuilder<Client?>(
       stream: app.repo.watchClient(app.uid),
@@ -29,6 +30,96 @@ class ClientRoot extends StatelessWidget {
         }
         return _ClientRides(app: app);
       },
+    );
+  }
+}
+
+/// Écran affiché tant que le client n'a pas cliqué sur le lien reçu par e-mail.
+class _VerifyEmail extends StatefulWidget {
+  _VerifyEmail();
+  @override
+  State<_VerifyEmail> createState() => _VerifyEmailState();
+}
+
+class _VerifyEmailState extends State<_VerifyEmail> {
+  bool _busy = false;
+
+  Future<void> _check() async {
+    final app = context.read<TaxiApp>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      final ok = await app.repo.reloadEmailVerified();
+      if (ok) {
+        app.setUid(app.uid); // reconstruit l'écran
+      } else {
+        messenger.showSnackBar(SnackBar(
+            content: Text(tr('مازلت ما أكّدتش. حلّ الإيمايل اللي بعثناهولك وانزل على الرابط.',
+                'Pas encore confirmé. Ouvre l’e-mail reçu et appuie sur le lien.'))));
+      }
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(tr('صار مشكل. ثبّت في الإنترنت وعاود.', 'Problème. Vérifie internet et réessaie.'))));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _resend() async {
+    final app = context.read<TaxiApp>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await app.repo.sendEmailVerification();
+      messenger.showSnackBar(SnackBar(
+          content: Text(tr('بعثناه من جديد. ثبّت زادة في Spam.', 'Renvoyé. Regarde aussi dans les spams.'))));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(tr('استنّى شوية قبل ما تعاود تبعث.', 'Attends un peu avant de renvoyer.'))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.read<TaxiApp>();
+    final email = FirebaseAuth.instance.currentUser?.email ?? '';
+    return Scaffold(
+      backgroundColor: TC.black,
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(28),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Align(alignment: AlignmentDirectional.centerEnd, child: LangButton()),
+            Icon(Icons.mark_email_unread_outlined, color: TC.yellow, size: 64),
+            SizedBox(height: 16),
+            Text(tr('أكّد الإيمايل متاعك', 'Confirme ton e-mail'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+            SizedBox(height: 8),
+            Text(
+                tr('بعثنا رابط لـ $email. حلّ الإيمايل (ثبّت زادة في Spam) وانزل على الرابط، ومن بعد ارجع هوني وانزل "أكّدت".',
+                    'On a envoyé un lien à $email. Ouvre l’e-mail (regarde aussi les spams), appuie sur le lien, puis reviens ici et appuie sur « C’est confirmé ».'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: TC.onDarkMuted)),
+            SizedBox(height: 24),
+            FilledButton(
+              onPressed: _busy ? null : _check,
+              child: Text(tr('أكّدت', 'C’est confirmé')),
+            ),
+            SizedBox(height: 8),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+              onPressed: _resend,
+              child: Text(tr('ابعثلي الرابط من جديد', 'Renvoyer le lien')),
+            ),
+            TextButton(
+              onPressed: () async {
+                await app.repo.signOut();
+                await app.clearLocal();
+                app.setUid('');
+              },
+              child: Text(tr('اخرج وبدّل الإيمايل', 'Se déconnecter / changer d’e-mail'), style: TextStyle(color: TC.onDarkMuted)),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

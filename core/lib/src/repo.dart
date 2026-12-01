@@ -40,6 +40,7 @@ class TaxiRepo {
     final u = cred.user!;
     uid = u.uid;
     await u.updateDisplayName(name);
+    try { await u.sendEmailVerification(); } catch (_) {}
     await _c('clients').doc(u.uid).set({
       'name': name,
       'phone': phone,
@@ -56,6 +57,20 @@ class TaxiRepo {
     uid = cred.user!.uid;
     return uid!;
   }
+
+  /// Le client a-t-il confirmé son e-mail (lien reçu par e-mail) ?
+  bool get emailVerified => FirebaseAuth.instance.currentUser?.emailVerified ?? false;
+
+  /// Relit le compte chez Firebase (après un clic sur le lien de confirmation).
+  Future<bool> reloadEmailVerified() async {
+    final u = FirebaseAuth.instance.currentUser;
+    if (u == null) return false;
+    await u.reload();
+    return FirebaseAuth.instance.currentUser?.emailVerified ?? false;
+  }
+
+  Future<void> sendEmailVerification() async =>
+      FirebaseAuth.instance.currentUser?.sendEmailVerification();
 
   Future<void> resetPassword(String email) =>
       FirebaseAuth.instance.sendPasswordResetEmail(email: email);
