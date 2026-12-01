@@ -263,7 +263,7 @@ class _RidesState extends State<_Rides> {
     final ok = await confirm(
       context,
       tr('تفسخ ${ids.length} كوموند؟', 'Supprimer ${ids.length} commande(s) ?'),
-      body: tr('تتفسخ بالكل وما تنجمش ترجّعها، وتخرج من الإحصائيات والحسابات.', 'Elles seront supprimées définitivement, et retirées des statistiques et des comptes.')
+      body: tr('تتفسخ بالكل وما تنجمش ترجّعها، وتخرج من الإحصائيات والحسابات.', 'Elles seront supprimées définitivement, et retirées des statistiques et des comptes.') +
           '${active > 0 ? tr('\nالكوموندات اللي خدّامة توا ($active) ما تتفسخش.', '\nLes commandes en cours ($active) ne seront pas supprimées.') : ''}',
       yes: tr('فسّخ', 'Supprimer'),
     );
@@ -341,7 +341,7 @@ class _RidesState extends State<_Rides> {
                               ? '${r.serviceLabel} · ${r.passengers} ${r.passengers > 1 ? tr('عباد', 'personnes') : tr('واحد', 'personne')}'
                               : '${r.kind.label}: ${r.item}',
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                      Text(tr('لـ: ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} كم · ${r.kind == OrderKind.ride ? tr('كورسة', 'course') : tr('توصيل', 'livraison')} ${money(r.price)}', 'Vers : ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} km · ${r.kind == OrderKind.ride ? tr('كورسة', 'course') : tr('توصيل', 'livraison')} ${money(r.price)}')
+                      Text(tr('لـ: ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} كم · ${r.kind == OrderKind.ride ? tr('كورسة', 'course') : tr('توصيل', 'livraison')} ${money(r.price)}', 'Vers : ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} km · ${r.kind == OrderKind.ride ? tr('كورسة', 'course') : tr('توصيل', 'livraison')} ${money(r.price)}') +
                           '${r.itemsCost != null ? tr(' · سلعة ${money(r.itemsCost!)}', ' · articles ${money(r.itemsCost!)}') : ''}',
                           style: TextStyle(fontSize: 13)),
                       PhoneLine(phone: r.clientPhone, label: tr('تليفون الحريف', 'Téléphone du client')),
