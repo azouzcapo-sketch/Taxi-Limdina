@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -82,7 +83,12 @@ Future<void> runTaxiApp({
     await Firebase.initializeApp(options: TaxiFirebase.options);
     repo = TaxiRepo();
     if (anonymous) {
-      uid = await repo.signIn().timeout(Duration(seconds: 20));
+      // 2 essais : une connexion lente au premier lancement ne bloque plus l'app.
+      try {
+        uid = await repo.signIn().timeout(Duration(seconds: 30));
+      } on TimeoutException {
+        uid = await repo.signIn().timeout(Duration(seconds: 30));
+      }
     } else {
       // Application client : connexion par e-mail, faite dans l'application.
       uid = repo.hasEmailUser ? (FirebaseAuth.instance.currentUser!.uid) : '';
@@ -92,7 +98,10 @@ Future<void> runTaxiApp({
     error = e.toString();
   }
   if (repo == null || error != null) {
-    runApp(_ErrorApp(title: title, error: error ?? 'Firebase'));
+    runApp(_ErrorApp(
+        title: title,
+        error: error ?? 'Firebase',
+        onRetry: () => runTaxiApp(title: title, prefsKey: prefsKey, home: home, anonymous: anonymous)));
     return;
   }
   final app = TaxiApp(repo, uid, prefsKey);
@@ -123,7 +132,8 @@ Future<void> runTaxiApp({
 class _ErrorApp extends StatelessWidget {
   final String title;
   final String error;
-  _ErrorApp({required this.title, required this.error});
+  final VoidCallback onRetry;
+  _ErrorApp({required this.title, required this.error, required this.onRetry});
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -142,9 +152,15 @@ class _ErrorApp extends StatelessWidget {
                   children: [
                     Icon(Icons.wifi_off, color: TC.yellow, size: 56),
                     SizedBox(height: 16),
-                    Text(tr('ما نجمناش نتّصلو بالسيرفور.\nثبّت في الإنترنت، سكّر الـapplication وعاود حلّها.', 'Impossible de joindre le serveur.\nVérifie internet, ferme l’application et rouvre-la.'),
+                    Text(tr('ما نجمناش نتّصلو بالسيرفور.\nثبّت في الإنترنت وانزل "عاود جرّب".', 'Impossible de joindre le serveur.\nVérifie internet et appuie sur « Réessayer ».'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.white, fontSize: 16)),
+                    SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: onRetry,
+                      icon: Icon(Icons.refresh),
+                      label: Text(tr('عاود جرّب', 'Réessayer')),
+                    ),
                     SizedBox(height: 16),
                     Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted)),
                     SizedBox(height: 8),
