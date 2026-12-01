@@ -1,7 +1,7 @@
 name: limdina_express_driver
 description: Limdina Express – application driver.
 publish_to: "none"
-version: 2.4.0+17
+version: 2.4.1+18
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

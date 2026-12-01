@@ -5,6 +5,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -67,5 +69,19 @@ jobs:
           while IFS= read -r line; do echo "::error::${line:0:400}"; done < errors.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: limdina-express-${{ matrix.app }}-v2.4.0
+          name: limdina-express-${{ matrix.app }}-v2.4.1
           path: ${{ matrix.app }}_app/build/app/outputs/flutter-apk/app-release.apk
+      - name: Play Store bundle (client)
+        if: matrix.app == 'client'
+        run: |
+          set -o pipefail
+          flutter build appbundle --release 2>&1 | tail -5
+          grep -rhoE "targetSdk[A-Za-z]* *=? *[a-zA-Z0-9.]+" android/app/build.gradle* | head -3 | while read -r l; do echo "::notice::$l"; done
+          V=$(grep '^version:' pubspec.yaml | cut -d' ' -f2)
+          mkdir -p /tmp/out && cp build/app/outputs/bundle/release/app-release.aab "/tmp/out/limdina-express-$V.aab"
+          cd /tmp/out
+          git init -q -b play-aab
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add . && git commit -qm "AAB $V (non signé pour Play)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" play-aab
