@@ -420,7 +420,7 @@ class _ClientsState extends State<_Clients> {
         await repo.setClientBlocked(c.id, !c.blocked);
       } else if (v == 'delete') {
         final ok = await confirm(context, tr('تفسخ الكونت متاع ${c.name}؟', 'Supprimer le compte de ${c.name}?'),
-            body: tr('ما عادش ينجم يستعمل الـapplication. الكوموندات القدم يقعدو في الإحصائيات.\n', 'Il ne pourra plus utiliser l’application. Ses anciennes commandes restent dans les statistiques.\n')
+            body: tr('ما عادش ينجم يستعمل الـapplication. الكوموندات القدم يقعدو في الإحصائيات.\n', 'Il ne pourra plus utiliser l’application. Ses anciennes commandes restent dans les statistiques.\n') +
                 tr('باش تفسخ الإيمايل متاعو بالكل: Firebase ← Authentication ← Utilisateurs.', 'Pour supprimer aussi son e-mail : Firebase ← Authentication ← Utilisateurs.'),
             yes: tr('فسّخ', 'Supprimer'));
         if (!ok) return;
@@ -852,7 +852,7 @@ class _SettingsState extends State<_Settings> {
           contentPadding: EdgeInsets.zero,
           title: Text(tr('🏍️ تاكسي موتو', '🏍️ Taxi moto')),
           subtitle: Text(
-              tr('⚠️ نقل العباد بالموتو ممنوع في تونس من غير ترخيص من وزارة النقل. ', '⚠️ Le transport de personnes à moto est interdit en Tunisie sans autorisation du ministère du Transport. ')
+              tr('⚠️ نقل العباد بالموتو ممنوع في تونس من غير ترخيص من وزارة النقل. ', '⚠️ Le transport de personnes à moto est interdit en Tunisie sans autorisation du ministère du Transport. ') +
               tr('حلّو كان عندك ترخيص: المسؤولية عليك، وGoogle Play تنجم ترفض الـapplication.', 'Active-le seulement si tu as une autorisation : tu en es responsable, et Google Play peut refuser l’application.'),
               style: TextStyle(color: TC.red, fontSize: 12)),
           value: _motoRideOn,
