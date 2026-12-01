@@ -189,7 +189,7 @@ const Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize:
             Text(
                 _vehicle == Vehicle.car
                     ? 'التاكسي ياخذ الكورسات والتوصيل الكل. لازم رخصة تاكسي.'
-                    : 'الموتو تاخذ التوصيل برك (colis وشري وجيب)، موش عباد.',
+                    : 'الموتو تاخذ التوصيل (colis وشري وجيب)، والتاكسي موتو كان الـAdmin يحلّو.',
                 style: const TextStyle(color: TC.onDarkMuted, fontSize: 12)),
             const SizedBox(height: 16),
             TextFormField(
@@ -277,7 +277,7 @@ class _DriverHomeState extends State<DriverHome> {
       _seen = {...?seen, ...ids};
       if (seen == null || !widget.driver.online || _activeRideId != null) return;
       for (final r in rides) {
-        if (!widget.driver.canDo(r.kind)) continue;
+        if (!widget.driver.canTake(r)) continue;
         if (!seen.contains(r.id)) {
           Notifier.show('كوموند جديدة · ${money(r.price)}',
               '${r.pickupLabel.isEmpty ? 'حريف' : r.pickupLabel} ← ${r.destLabel.isEmpty ? '' : r.destLabel} (${r.distanceKm} كم)');
@@ -391,7 +391,7 @@ class _DriverHomeState extends State<DriverHome> {
                       stream: app.repo.watchOpenRides(),
                       builder: (context, s2) {
                         var open = (s2.data ?? const <Ride>[])
-                            .where((r) => d.canDo(r.kind))
+                            .where((r) => d.canTake(r))
                             .toList();
                         if (_pos != null) {
                           open = [...open]..sort((a, b) =>
@@ -467,7 +467,7 @@ class _RequestCardState extends State<_RequestCard> {
         const SizedBox(height: 6),
         Text(
             r.kind == OrderKind.ride
-                ? '🚕 تاكسي · ${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}${r.item.isEmpty ? '' : ' · ${r.item}'}'
+                ? '${r.motoRide ? '🏍️ تاكسي موتو' : '🚕 تاكسي'} · ${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}${r.item.isEmpty ? '' : ' · ${r.item}'}'
                 : '${r.kind.label}: ${r.item}',
             style: const TextStyle(fontWeight: FontWeight.w700)),
         if (r.kind == OrderKind.errand)
@@ -587,7 +587,7 @@ class DriverRideScreen extends StatelessWidget {
             const SizedBox(height: 6),
             Panel(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${r.kind.label}:', style: const TextStyle(color: TC.muted, fontSize: 12)),
+                Text('${r.serviceLabel}:', style: const TextStyle(color: TC.muted, fontSize: 12)),
                 Text(
                     taxi
                         ? '${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}${r.item.isEmpty ? '' : ' · ${r.item}'}'

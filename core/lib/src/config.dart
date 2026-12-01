@@ -3,7 +3,7 @@ import 'models.dart';
 
 class TaxiConfig {
   static const appName = 'Limdina Express';
-  static const version = 'v2.1.0';
+  static const version = 'v2.2.0';
 
   /// Tarifs de départ. L'Admin les change ensuite depuis son application.
   static const defaults = TaxiSettings(

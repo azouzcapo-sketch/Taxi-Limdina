@@ -367,6 +367,7 @@ class _BookingScreenState extends State<BookingScreen> {
   final _toNote = TextEditingController();
   final _query = TextEditingController();
   OrderKind _kind = OrderKind.parcel;
+  bool _moto = false; // taxi moto (si l'admin l'a ouvert)
   _Target _target = _Target.to;
   GeoPoint2? _me;
   GeoPoint2? _from;
@@ -517,11 +518,11 @@ class _BookingScreenState extends State<BookingScreen> {
     (target == _Target.from ? _fromNote : _toNote).text = name;
   }
 
-  Future<void> _continue(TaxiApp app, double km, double price) async {
+  Future<void> _continue(TaxiApp app, double km, double price, bool motoRide) async {
     final details = await showModalBottomSheet<_Details>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _DetailsSheet(kind: _kind, price: price),
+      builder: (_) => _DetailsSheet(kind: _kind, price: price, maxPassengers: motoRide ? 1 : 4),
     );
     if (details == null || !mounted) return;
     try {
@@ -544,6 +545,7 @@ class _BookingScreenState extends State<BookingScreen> {
         recipientPhone: details.recipientPhone,
         budget: details.budget,
         passengers: details.passengers,
+        motoRide: motoRide,
       ));
     } catch (_) {
       if (!mounted) return;
@@ -604,7 +606,12 @@ class _BookingScreenState extends State<BookingScreen> {
         if (mounted) _setKind(enabled.first);
       });
     }
-    final price = app.settings.priceFor(km, _kind);
+    final st = app.settings;
+    // Taxi : voiture, moto, ou les deux selon ce que l'admin a ouvert.
+    final motoRide = _kind == OrderKind.ride &&
+        st.motoRideOn &&
+        (_moto || !st.rideOn);
+    final price = st.priceFor(km, _kind, motoRide);
     final errand = _kind == OrderKind.errand;
     final ride = _kind == OrderKind.ride;
     final fromHint = errand
@@ -776,6 +783,19 @@ class _BookingScreenState extends State<BookingScreen> {
                 note: _toNote,
                 set: _to != null),
             const SizedBox(height: 10),
+            if (ride && st.rideOn && st.motoRideOn)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, icon: Icon(Icons.local_taxi), label: Text('كرهبة')),
+                    ButtonSegment(value: true, icon: Icon(Icons.two_wheeler), label: Text('موتو')),
+                  ],
+                  selected: {_moto},
+                  onSelectionChanged: (v) => setState(() => _moto = v.first),
+                ),
+              ),
             if (ready)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -792,8 +812,8 @@ class _BookingScreenState extends State<BookingScreen> {
                   backgroundColor: TC.yellow,
                   foregroundColor: TC.black,
                   minimumSize: const Size.fromHeight(54)),
-              onPressed: ready ? () => _continue(app, km, price) : null,
-              icon: Icon(ride ? Icons.local_taxi : Icons.delivery_dining),
+              onPressed: ready ? () => _continue(app, km, price, motoRide) : null,
+              icon: Icon(ride ? (motoRide ? Icons.two_wheeler : Icons.local_taxi) : Icons.delivery_dining),
               label: Text(ready
                   ? 'كمّل · ${money(price)}'
                   : 'حدّد ${_from == null ? fromHint.replaceAll('؟', '') : toHint.replaceAll('؟', '')}'),
@@ -825,7 +845,8 @@ class _Details {
 class _DetailsSheet extends StatefulWidget {
   final OrderKind kind;
   final double price;
-  const _DetailsSheet({required this.kind, required this.price});
+  final int maxPassengers;
+  const _DetailsSheet({required this.kind, required this.price, this.maxPassengers = 4});
   @override
   State<_DetailsSheet> createState() => _DetailsSheetState();
 }
@@ -876,7 +897,9 @@ class _DetailsSheetState extends State<_DetailsSheet> {
                   ),
                   IconButton.outlined(
                     tooltip: 'زيد',
-                    onPressed: _passengers < 4 ? () => setState(() => _passengers++) : null,
+                    onPressed: _passengers < widget.maxPassengers
+                        ? () => setState(() => _passengers++)
+                        : null,
                     icon: const Icon(Icons.add),
                   ),
                 ]),
@@ -1047,7 +1070,8 @@ class _RideScreenState extends State<RideScreen> {
               MapPin(r.dest, Icons.flag, TC.red),
               if (r.driverPos != null)
                 MapPin(r.driverPos!,
-                    r.kind == OrderKind.ride ? Icons.local_taxi : Icons.two_wheeler, TC.yellowDark),
+                    r.kind == OrderKind.ride && !r.motoRide ? Icons.local_taxi : Icons.two_wheeler,
+                    TC.yellowDark),
             ],
           ),
         ),
@@ -1072,7 +1096,7 @@ class _RideScreenState extends State<RideScreen> {
                 child: Row(children: [
                   CircleAvatar(
                       backgroundColor: TC.yellow,
-                      child: Icon(r.kind == OrderKind.ride ? Icons.local_taxi : Icons.two_wheeler,
+                      child: Icon(r.kind == OrderKind.ride && !r.motoRide ? Icons.local_taxi : Icons.two_wheeler,
                           color: TC.black)),
                   const SizedBox(width: 12),
                   Expanded(
@@ -1081,7 +1105,7 @@ class _RideScreenState extends State<RideScreen> {
                       PhoneLine(phone: r.driverPhone ?? ''),
                       Text(r.driverRating == null ? 'جديد معانا' : '★ ${r.driverRating}',
                           style: const TextStyle(color: TC.yellowDark, fontWeight: FontWeight.w700)),
-                      Text('${r.kind == OrderKind.ride ? 'الكرهبة' : 'الموتو'}: ${r.driverPlate ?? ''}',
+                      Text('${r.kind == OrderKind.ride && !r.motoRide ? 'الكرهبة' : 'الموتو'}: ${r.driverPlate ?? ''}',
                           textDirection: TextDirection.rtl,
                           style: const TextStyle(color: TC.muted, fontSize: 13)),
                     ]),
@@ -1091,7 +1115,7 @@ class _RideScreenState extends State<RideScreen> {
               ),
             Text(
                 r.kind == OrderKind.ride
-                    ? 'تاكسي · ${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}${r.item.isEmpty ? '' : ' · ${r.item}'}'
+                    ? '${r.serviceLabel} · ${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}${r.item.isEmpty ? '' : ' · ${r.item}'}'
                     : '${r.kind.label}: ${r.item}',
                 style: const TextStyle(fontWeight: FontWeight.w600)),
             Text(
@@ -1153,7 +1177,7 @@ class HistoryScreen extends StatelessWidget {
                   child: Row(children: [
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('${r.kind.label}: ${r.item.isEmpty ? '#${r.shortId}' : r.item}',
+                        Text('${r.serviceLabel}: ${r.item.isEmpty ? '#${r.shortId}' : r.item}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w700)),

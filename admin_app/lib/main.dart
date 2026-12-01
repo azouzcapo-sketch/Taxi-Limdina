@@ -337,7 +337,7 @@ class _RidesState extends State<_Rides> {
                       const SizedBox(height: 4),
                       Text(
                           r.kind == OrderKind.ride
-                              ? 'تاكسي · ${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}'
+                              ? '${r.serviceLabel} · ${r.passengers} ${r.passengers > 1 ? 'عباد' : 'واحد'}'
                               : '${r.kind.label}: ${r.item}',
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                       Text('لـ: ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} كم · ${r.kind == OrderKind.ride ? 'كورسة' : 'توصيل'} ${money(r.price)}'
@@ -758,6 +758,7 @@ class _SettingsState extends State<_Settings> {
   late bool _parcelOn = s.parcelOn;
   late bool _errandOn = s.errandOn;
   late bool _rideOn = s.rideOn;
+  late bool _motoRideOn = s.motoRideOn;
   bool _busy = false;
 
   @override
@@ -799,6 +800,7 @@ class _SettingsState extends State<_Settings> {
             parcelOn: _parcelOn,
             errandOn: _errandOn,
             rideOn: _rideOn,
+            motoRideOn: _motoRideOn,
           ));
       messenger.showSnackBar(const SnackBar(content: Text('تسجّل ✓')));
     } catch (_) {
@@ -844,6 +846,24 @@ class _SettingsState extends State<_Settings> {
           title: const Text('🚕 تاكسي (كرهبة، رخصة تاكسي)'),
           value: _rideOn,
           onChanged: (v) => setState(() => _rideOn = v),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('🏍️ تاكسي موتو'),
+          subtitle: const Text(
+              '⚠️ نقل العباد بالموتو ممنوع في تونس من غير ترخيص من وزارة النقل. '
+              'حلّو كان عندك ترخيص: المسؤولية عليك، وGoogle Play تنجم ترفض الـapplication.',
+              style: TextStyle(color: TC.red, fontSize: 12)),
+          value: _motoRideOn,
+          onChanged: (v) async {
+            if (v &&
+                !await confirm(context, 'تحلّ التاكسي موتو؟',
+                    body: 'نقل الأشخاص بالموتو غير مرخّص في تونس. الحرفاء والشوافر وانت تنجمو تتعرّضو لتتبّعات. متأكّد؟',
+                    yes: 'إيه، عندي ترخيص')) {
+              return;
+            }
+            setState(() => _motoRideOn = v);
+          },
         ),
         const Divider(height: 24),
         const Text('أسوام التوصيل (موتو)', style: TextStyle(fontWeight: FontWeight.w800)),

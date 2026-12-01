@@ -27,6 +27,9 @@ class TaxiSettings {
   final bool parcelOn;
   final bool errandOn;
   final bool rideOn;
+  /// Taxi moto : fermé par défaut. Le transport de personnes à moto n'est pas
+  /// autorisé en Tunisie sans autorisation du ministère du Transport.
+  final bool motoRideOn;
   const TaxiSettings({
     required this.adminPin,
     required this.baseFare,
@@ -39,16 +42,18 @@ class TaxiSettings {
     this.parcelOn = true,
     this.errandOn = true,
     this.rideOn = true,
+    this.motoRideOn = false,
   });
 
   bool isOn(OrderKind k) => switch (k) {
         OrderKind.parcel => parcelOn,
         OrderKind.errand => errandOn,
-        OrderKind.ride => rideOn,
+        OrderKind.ride => rideOn || motoRideOn,
       };
 
-  double priceFor(double km, [OrderKind kind = OrderKind.parcel]) {
-    final ride = kind == OrderKind.ride;
+  /// Le taxi moto suit les tarifs de livraison moto ; le taxi voiture, les siens.
+  double priceFor(double km, [OrderKind kind = OrderKind.parcel, bool moto = false]) {
+    final ride = kind == OrderKind.ride && !moto;
     final p = (ride ? rideBase : baseFare) + (ride ? ridePerKm : perKm) * km;
     final min = ride ? rideMin : minFare;
     final v = p < min ? min : p;
@@ -69,6 +74,7 @@ class TaxiSettings {
         'parcelOn': parcelOn,
         'errandOn': errandOn,
         'rideOn': rideOn,
+        'motoRideOn': motoRideOn,
       };
 
   static TaxiSettings fromMap(Map<String, dynamic>? m, TaxiSettings d) {
@@ -87,6 +93,7 @@ class TaxiSettings {
       parcelOn: b('parcelOn', d.parcelOn),
       errandOn: b('errandOn', d.errandOn),
       rideOn: b('rideOn', d.rideOn),
+      motoRideOn: b('motoRideOn', d.motoRideOn),
     );
   }
 }
@@ -154,7 +161,9 @@ class Driver {
   });
 
   /// Un taxi (voiture) fait aussi les livraisons ; une moto, seulement les livraisons.
-  bool canDo(OrderKind k) => k.isDelivery || vehicle == Vehicle.car;
+  bool canDo(OrderKind k, {bool motoRide = false}) =>
+      k.isDelivery || (k == OrderKind.ride && (motoRide ? vehicle == Vehicle.moto : vehicle == Vehicle.car));
+  bool canTake(Ride r) => canDo(r.kind, motoRide: r.motoRide);
   String get vehicleLabel => vehicle == Vehicle.car ? 'تاكسي' : 'موتو';
 
   double? get rating => ratingCount == 0 ? null : ratingSum / ratingCount;
@@ -191,6 +200,11 @@ extension OrderKindX on OrderKind {
         OrderKind.ride => 'تاكسي',
       };
   bool get isDelivery => this != OrderKind.ride;
+}
+
+extension RideKindLabel on Ride {
+  String get serviceLabel =>
+      kind == OrderKind.ride ? (motoRide ? 'تاكسي موتو' : 'تاكسي') : kind.label;
 }
 
 OrderKind orderKindFrom(Object? v) => switch (v) {
@@ -265,6 +279,8 @@ class Ride {
   final double? itemsCost;
   /// Taxi : nombre de passagers.
   final int passengers;
+  /// Taxi : moto au lieu de voiture.
+  final bool motoRide;
 
   const Ride({
     required this.id,
@@ -297,14 +313,15 @@ class Ride {
     this.budget,
     this.itemsCost,
     this.passengers = 1,
+    this.motoRide = false,
   });
 
   /// Statut lisible par le client, selon le service.
   String get statusText => kind == OrderKind.ride
       ? switch (status) {
-          RideStatus.requested => 'نلوّجو على تاكسي…',
-          RideStatus.accepted => 'التاكسي جاي ليك',
-          RideStatus.arrived => 'التاكسي وصل، يستنّى فيك',
+          RideStatus.requested => motoRide ? 'نلوّجو على موتو…' : 'نلوّجو على تاكسي…',
+          RideStatus.accepted => motoRide ? 'الموتو جاية ليك' : 'التاكسي جاي ليك',
+          RideStatus.arrived => motoRide ? 'الموتو وصلت، تستنّى فيك' : 'التاكسي وصل، يستنّى فيك',
           RideStatus.started => 'في الطريق',
           RideStatus.completed => 'وصلت ✓',
           RideStatus.cancelled => 'تلغات',
@@ -333,6 +350,7 @@ class Ride {
         'recipientPhone': recipientPhone,
         if (budget != null) 'budget': budget,
         if (kind == OrderKind.ride) 'passengers': passengers,
+        if (kind == OrderKind.ride) 'motoRide': motoRide,
         'status': RideStatus.requested.name,
         'createdAtMs': createdAt.millisecondsSinceEpoch,
       };
@@ -369,6 +387,7 @@ class Ride {
         budget: (m['budget'] as num?)?.toDouble(),
         itemsCost: (m['itemsCost'] as num?)?.toDouble(),
         passengers: (m['passengers'] as num?)?.toInt() ?? 1,
+        motoRide: m['motoRide'] == true,
         completedAt: (m['completedAtMs'] as num?) == null
             ? null
             : DateTime.fromMillisecondsSinceEpoch((m['completedAtMs'] as num).toInt()),
