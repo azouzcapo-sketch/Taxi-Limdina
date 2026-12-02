@@ -724,16 +724,24 @@ class _BookingScreenState extends State<BookingScreen> {
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => HistoryScreen(rides: widget.history))),
           ),
-          IconButton(
-            tooltip: tr('خروج', 'Se déconnecter'),
-            icon: Icon(Icons.logout),
-            onPressed: () async {
-              if (await confirm(context, tr('تحب تخرج من الكونت؟', 'Se déconnecter du compte ?'))) {
-                await app.repo.signOut();
-                await app.clearLocal();
-                app.setUid('');
+          PopupMenuButton<String>(
+            onSelected: (v) async {
+              if (v == 'logout') {
+                if (await confirm(context, tr('تحب تخرج من الكونت؟', 'Se déconnecter du compte ?'))) {
+                  await app.repo.signOut();
+                  await app.clearLocal();
+                  app.setUid('');
+                }
+              } else if (v == 'delete') {
+                await _deleteAccount(context, app);
               }
             },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'logout', child: Text(tr('خروج', 'Se déconnecter'))),
+              PopupMenuItem(
+                  value: 'delete',
+                  child: Text(tr('فسّخ الكونت متاعي', 'Supprimer mon compte'), style: TextStyle(color: TC.red))),
+            ],
           ),
         ],
       ),
@@ -1362,5 +1370,49 @@ class _RateScreenState extends State<RateScreen> {
         ),
       ]),
     );
+  }
+}
+
+
+/// Suppression du compte par le client lui-même.
+Future<void> _deleteAccount(BuildContext context, TaxiApp app) async {
+  final pass = TextEditingController();
+  final messenger = ScaffoldMessenger.of(context);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(tr('تفسخ الكونت متاعك؟', 'Supprimer ton compte ?')),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(tr('الإسم والتليفون والإيمايل متاعك يتفسخو بالكل، وما تنجمش ترجّع الكونت.',
+            'Ton nom, ton téléphone et ton e-mail seront supprimés définitivement. Le compte ne pourra pas être récupéré.')),
+        SizedBox(height: 12),
+        TextField(
+          controller: pass,
+          obscureText: true,
+          decoration: InputDecoration(labelText: tr('كلمة السر باش تأكّد', 'Mot de passe pour confirmer')),
+        ),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('لا', 'Annuler'))),
+        TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(tr('فسّخ', 'Supprimer'), style: TextStyle(color: TC.red))),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  try {
+    await app.repo.deleteMyAccount(pass.text);
+    await app.clearLocal();
+    app.setUid('');
+    messenger.showSnackBar(SnackBar(content: Text(tr('الكونت متاعك تفسخ.', 'Ton compte a été supprimé.'))));
+  } on FirebaseAuthException catch (e) {
+    final wrong = e.code == 'wrong-password' || e.code == 'invalid-credential';
+    messenger.showSnackBar(SnackBar(
+        content: Text(wrong
+            ? tr('كلمة السر غالطة.', 'Mot de passe incorrect.')
+            : tr('صار مشكل. عاود بعد شوية.', 'Un problème est survenu. Réessaie plus tard.'))));
+  } catch (_) {
+    messenger.showSnackBar(SnackBar(content: Text(tr('صار مشكل. عاود بعد شوية.', 'Un problème est survenu. Réessaie plus tard.'))));
   }
 }

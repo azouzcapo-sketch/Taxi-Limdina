@@ -178,6 +178,25 @@ class TaxiRepo {
   Future<void> deleteClient(String id) =>
       _c('clients').doc(id).update({'deleted': true, 'blocked': true});
 
+  /// Le client supprime lui-même son compte (exigence Google Play) :
+  /// mot de passe redemandé, données personnelles effacées, compte e-mail supprimé.
+  Future<void> deleteMyAccount(String password) async {
+    final u = FirebaseAuth.instance.currentUser;
+    if (u == null) return;
+    await u.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: u.email ?? '', password: password));
+    await _c('clients').doc(u.uid).set({
+      'deleted': true,
+      'blocked': true,
+      'name': '',
+      'phone': '',
+      'email': '',
+      'deletedAtMs': _now,
+    }, SetOptions(merge: true));
+    await u.delete();
+    uid = null;
+  }
+
   /// Crée le profil s'il manque (compte e-mail créé avant cette version).
   Future<void> ensureClientProfile(String id) async {
     final ref = _c('clients').doc(id);
