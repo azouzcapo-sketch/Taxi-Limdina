@@ -73,6 +73,9 @@ jobs:
           path: ${{ matrix.app }}_app/build/app/outputs/flutter-apk/app-release.apk
       - name: Play Store bundle (client)
         if: matrix.app == 'client'
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
           flutter build appbundle --release 2>&1 | tail -5
@@ -80,6 +83,17 @@ jobs:
           V=$(grep '^version:' pubspec.yaml | cut -d' ' -f2)
           mkdir -p /tmp/out && cp build/app/outputs/bundle/release/app-release.aab "/tmp/out/limdina-express-$V.aab"
           cd /tmp/out
+          # Signature release (clé d'importation Google Play) : remplace la signature de débogage.
+          if [ -n "$KS_B64" ] && [ -n "$KS_PW" ]; then
+            echo "$KS_B64" | base64 -d > /tmp/upload.jks
+            zip -q -d "limdina-express-$V.aab" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.EC' 'META-INF/MANIFEST.MF' || true
+            jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore /tmp/upload.jks -storepass "$KS_PW" -keypass "$KS_PW" "limdina-express-$V.aab" upload
+            rm -f /tmp/upload.jks
+            jarsigner -verify -certs "limdina-express-$V.aab" | tail -3
+            echo "::notice::AAB signé avec la clé d'importation (release)"
+          else
+            echo "::warning::Secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD absents : AAB signé en débogage, refusé par Google Play"
+          fi
           git init -q -b play-aab
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
