@@ -266,7 +266,8 @@ class TaxiRepo {
       .snapshots()
       .map((q) => _sorted(q)
           .where((r) =>
-              DateTime.now().difference(r.createdAt) <
+              !r.awaitingPayment &&
+              DateTime.now().difference(r.openSince) <
               TaxiConfig.requestTimeout + const Duration(minutes: 1))
           .toList());
 

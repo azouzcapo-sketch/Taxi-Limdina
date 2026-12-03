@@ -3,7 +3,7 @@ import 'models.dart';
 
 class TaxiConfig {
   static const appName = 'Limdina Express';
-  static const version = 'v2.5.0';
+  static const version = 'v2.6.0';
 
   /// Tarifs de départ. L'Admin les change ensuite depuis son application.
   static const defaults = TaxiSettings(
@@ -20,6 +20,8 @@ class TaxiConfig {
 
   /// Une demande sans livreur est annulée après ce délai.
   static const requestTimeout = Duration(minutes: 10);
+  /// Région des Cloud Functions (paiement Konnect).
+  static const functionsRegion = 'europe-west1';
 
   /// Préfixe des collections Firestore.
   static const prefix = 'le_';

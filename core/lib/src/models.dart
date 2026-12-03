@@ -32,6 +32,9 @@ class TaxiSettings {
   /// Taxi moto : fermé par défaut. Le transport de personnes à moto n'est pas
   /// autorisé en Tunisie sans autorisation du ministère du Transport.
   final bool motoRideOn;
+  /// Paiement par carte (Konnect). Ne l'activer qu'après avoir déployé les
+  /// Cloud Functions et saisi les clés Konnect (voir functions/README.md).
+  final bool cardPaymentOn;
   const TaxiSettings({
     required this.adminPin,
     required this.baseFare,
@@ -45,11 +48,16 @@ class TaxiSettings {
     this.errandOn = true,
     this.rideOn = true,
     this.motoRideOn = false,
+    this.cardPaymentOn = false,
   });
+
+  /// « Achète et apporte » se paie uniquement par carte : le service reste
+  /// fermé tant que le paiement par carte n'est pas actif.
+  bool get errandAvailable => errandOn && cardPaymentOn;
 
   bool isOn(OrderKind k) => switch (k) {
         OrderKind.parcel => parcelOn,
-        OrderKind.errand => errandOn,
+        OrderKind.errand => errandAvailable,
         OrderKind.ride => rideOn || motoRideOn,
       };
 
@@ -77,6 +85,7 @@ class TaxiSettings {
         'errandOn': errandOn,
         'rideOn': rideOn,
         'motoRideOn': motoRideOn,
+        'cardPaymentOn': cardPaymentOn,
       };
 
   static TaxiSettings fromMap(Map<String, dynamic>? m, TaxiSettings d) {
@@ -96,6 +105,7 @@ class TaxiSettings {
       errandOn: b('errandOn', d.errandOn),
       rideOn: b('rideOn', d.rideOn),
       motoRideOn: b('motoRideOn', d.motoRideOn),
+      cardPaymentOn: b('cardPaymentOn', d.cardPaymentOn),
     );
   }
 }
@@ -165,7 +175,7 @@ class Driver {
   /// Un taxi (voiture) fait aussi les livraisons ; une moto, seulement les livraisons.
   bool canDo(OrderKind k, {bool motoRide = false}) =>
       k.isDelivery || (k == OrderKind.ride && (motoRide ? vehicle == Vehicle.moto : vehicle == Vehicle.car));
-  bool canTake(Ride r) => canDo(r.kind, motoRide: r.motoRide);
+  bool canTake(Ride r) => !r.awaitingPayment && canDo(r.kind, motoRide: r.motoRide);
   String get vehicleLabel => vehicle == Vehicle.car ? tr('تاكسي', 'Taxi') : tr('موتو', 'Moto');
 
   double? get rating => ratingCount == 0 ? null : ratingSum / ratingCount;
@@ -283,6 +293,13 @@ class Ride {
   final int passengers;
   /// Taxi : moto au lieu de voiture.
   final bool motoRide;
+  /// Payé par carte (Konnect) au lieu de cash.
+  final bool payByCard;
+  /// Paiement carte confirmé par le serveur (webhook Konnect).
+  final bool paid;
+  /// Montant prépayé par carte (livraison + plafond des achats).
+  final double? paidAmount;
+  final DateTime? paidAt;
 
   const Ride({
     required this.id,
@@ -316,7 +333,26 @@ class Ride {
     this.itemsCost,
     this.passengers = 1,
     this.motoRide = false,
+    this.payByCard = false,
+    this.paid = false,
+    this.paidAmount,
+    this.paidAt,
   });
+
+  /// Début de la recherche d'un livreur (après paiement pour la carte).
+  DateTime get openSince => paidAt ?? createdAt;
+
+  /// Commande carte pas encore payée : invisible pour les livreurs.
+  bool get awaitingPayment => payByCard && !paid;
+
+  /// Montant carte à payer d'avance : livraison + plafond des achats.
+  double get cardAmount => price + (budget ?? 0);
+
+  /// Achats payés par carte : ce qu'il faut rendre au client (plafond − réel).
+  double get refundDue =>
+      payByCard && paid && itemsCost != null && budget != null && budget! > itemsCost!
+          ? budget! - itemsCost!
+          : 0;
 
   /// Statut lisible par le client, selon le service.
   String get statusText => kind == OrderKind.ride
@@ -330,8 +366,8 @@ class Ride {
         }
       : status.label;
 
-  /// Ce que le client paie en cash au livreur.
-  double get totalToPay => price + (itemsCost ?? 0);
+  /// Ce que le client paie en cash au livreur (0 si payé par carte).
+  double get totalToPay => payByCard ? 0 : price + (itemsCost ?? 0);
 
   String get shortId =>
       id.length > 5 ? id.substring(0, 5).toUpperCase() : id.toUpperCase();
@@ -353,6 +389,8 @@ class Ride {
         if (budget != null) 'budget': budget,
         if (kind == OrderKind.ride) 'passengers': passengers,
         if (kind == OrderKind.ride) 'motoRide': motoRide,
+        'payMethod': payByCard ? 'card' : 'cash',
+        'paid': false,
         'status': RideStatus.requested.name,
         'createdAtMs': createdAt.millisecondsSinceEpoch,
       };
@@ -390,6 +428,12 @@ class Ride {
         itemsCost: (m['itemsCost'] as num?)?.toDouble(),
         passengers: (m['passengers'] as num?)?.toInt() ?? 1,
         motoRide: m['motoRide'] == true,
+        payByCard: m['payMethod'] == 'card',
+        paid: m['paid'] == true,
+        paidAmount: (m['paidAmount'] as num?)?.toDouble(),
+        paidAt: (m['paidAtMs'] as num?) == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch((m['paidAtMs'] as num).toInt()),
         completedAt: (m['completedAtMs'] as num?) == null
             ? null
             : DateTime.fromMillisecondsSinceEpoch((m['completedAtMs'] as num).toInt()),

@@ -548,7 +548,7 @@ class DriverRideScreen extends StatelessWidget {
           errand ? tr('شريت، ماشي نوصّل', 'Acheté, je livre') : (taxi ? tr('الحريف ركب، نبداو', 'Le client est monté, on part') : tr('خذيت الحاجة، ماشي نوصّل', 'Colis récupéré, je livre')),
           RideStatus.started
         ),
-      RideStatus.started => (tr('وصلت · خلّصني ${money(r.totalToPay)}', 'Livré · encaisse ${money(r.totalToPay)}'), RideStatus.completed),
+      RideStatus.started => (r.payByCard ? tr('وصلت · مخلّص بالكارطة', 'Livré · déjà payé par carte') : tr('وصلت · خلّصني ${money(r.totalToPay)}', 'Livré · encaisse ${money(r.totalToPay)}'), RideStatus.completed),
       _ => ('', null),
     };
 
@@ -559,7 +559,7 @@ class DriverRideScreen extends StatelessWidget {
         return;
       }
       if (nextStatus == RideStatus.started && errand) {
-        final cost = await _askCost(context, r.budget);
+        final cost = await _askCost(context, r.budget, cardLimit: r.payByCard);
         if (cost == null) return;
         await app.repo.setItemsCost(r.id, cost);
       }
@@ -677,7 +677,9 @@ class DriverRideScreen extends StatelessWidget {
 }
 
 /// Montant payé au magasin (achats).
-Future<double?> _askCost(BuildContext context, double? budget) async {
+/// [cardLimit] : achats payés d'avance par carte, le montant ne peut pas
+/// dépasser le plafond payé par le client.
+Future<double?> _askCost(BuildContext context, double? budget, {bool cardLimit = false}) async {
   final c = TextEditingController();
   final v = await showDialog<double>(
     context: context,
@@ -689,7 +691,11 @@ Future<double?> _askCost(BuildContext context, double? budget) async {
         keyboardType: TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(
           suffixText: tr('د.ت', 'DT'),
-          helperText: budget == null ? null : tr('الحريف قال حتى ${money(budget)}', 'Le client a dit jusqu’à ${money(budget)}'),
+          helperText: budget == null
+              ? null
+              : (cardLimit
+                  ? tr('مخلّص بالكارطة: ما تفوتش ${money(budget)}', 'Payé par carte : ne dépasse pas ${money(budget)}')
+                  : tr('الحريف قال حتى ${money(budget)}', 'Le client a dit jusqu’à ${money(budget)}')),
         ),
       ),
       actions: [
@@ -697,7 +703,9 @@ Future<double?> _askCost(BuildContext context, double? budget) async {
         FilledButton(
           onPressed: () {
             final n = double.tryParse(c.text.trim().replaceAll(',', '.'));
-            if (n != null && n >= 0) Navigator.pop(ctx, n);
+            if (n == null || n < 0) return;
+            if (cardLimit && budget != null && n > budget) return;
+            Navigator.pop(ctx, n);
           },
           child: Text(tr('سجّل', 'Enregistrer')),
         ),

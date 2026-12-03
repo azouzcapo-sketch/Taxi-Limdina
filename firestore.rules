@@ -82,7 +82,9 @@ service cloud.firestore {
       allow create: if isClient()
         && request.resource.data.clientId == me()
         && request.resource.data.status == 'requested'
-        && request.resource.data.price is number;
+        && request.resource.data.price is number
+        // Le paiement carte n'est confirmé que par le serveur (webhook Konnect).
+        && request.resource.data.get('paid', false) == false;
 
       allow update: if isAdmin()
         // Client : annuler avant le départ, ou noter une course terminée.
@@ -96,6 +98,8 @@ service cloud.firestore {
                 && request.resource.data.rating >= 1 && request.resource.data.rating <= 5)))
         // Chauffeur : accepter une demande libre.
         || (isDriver() && resource.data.status == 'requested'
+            && (resource.data.get('payMethod', 'cash') != 'card'
+                || resource.data.get('paid', false) == true)
             && request.resource.data.status == 'accepted'
             && request.resource.data.driverId == me())
         // Chauffeur : faire avancer sa propre course, envoyer sa position.

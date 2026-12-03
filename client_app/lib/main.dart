@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
 import 'package:tl_core/tl_core.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 Future<void> main() => runTaxiApp(
       title: 'Limdina Express',
@@ -453,13 +455,42 @@ class BookingScreen extends StatefulWidget {
 /// Point que l'on règle avec la carte ou la recherche.
 enum _Target { from, to }
 
+/// Les choix proposés au client, comme les « produits » d'Uber.
+enum _Svc { parcel, errand, car, moto }
+
+extension on _Svc {
+  OrderKind get kind => switch (this) {
+        _Svc.parcel => OrderKind.parcel,
+        _Svc.errand => OrderKind.errand,
+        _Svc.car || _Svc.moto => OrderKind.ride,
+      };
+  IconData get icon => switch (this) {
+        _Svc.parcel => Icons.inventory_2_outlined,
+        _Svc.errand => Icons.shopping_bag_outlined,
+        _Svc.car => Icons.local_taxi_outlined,
+        _Svc.moto => Icons.two_wheeler,
+      };
+  String get title => switch (this) {
+        _Svc.parcel => tr('كولي', 'Colis'),
+        _Svc.errand => tr('شري وجيب', 'Courses'),
+        _Svc.car => tr('تاكسي', 'Taxi'),
+        _Svc.moto => tr('تاكسي موتو', 'Taxi moto'),
+      };
+  String get blurb => switch (this) {
+        _Svc.parcel => tr('نوصّلو حاجة من بلاصة لبلاصة', 'Un objet d’un point à un autre'),
+        _Svc.errand => tr('نشريولك ونجيبولك · بالكارطة', 'On achète et on livre · par carte'),
+        _Svc.car => tr('كرهبة، حتى 4 عباد', 'Voiture, jusqu’à 4 personnes'),
+        _Svc.moto => tr('واحد برك', 'Une personne'),
+      };
+}
+
 class _BookingScreenState extends State<BookingScreen> {
   final _map = MapController();
   final _fromNote = TextEditingController();
   final _toNote = TextEditingController();
   final _query = TextEditingController();
-  OrderKind _kind = OrderKind.parcel;
-  bool _moto = false; // taxi moto (si l'admin l'a ouvert)
+  final _queryFocus = FocusNode();
+  _Svc _svc = _Svc.parcel;
   _Target _target = _Target.to;
   GeoPoint2? _me;
   GeoPoint2? _from;
@@ -470,9 +501,18 @@ class _BookingScreenState extends State<BookingScreen> {
   Timer? _debounce;
   int _searchSeq = 0;
 
+  OrderKind get _kind => _svc.kind;
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    _queryFocus.addListener(() => setState(() {}));
+    _fromNote.addListener(_refresh);
+    _toNote.addListener(_refresh);
     _locate();
     final n = widget.notice;
     if (n != null) {
@@ -491,6 +531,7 @@ class _BookingScreenState extends State<BookingScreen> {
     _fromNote.dispose();
     _toNote.dispose();
     _query.dispose();
+    _queryFocus.dispose();
     super.dispose();
   }
 
@@ -500,7 +541,20 @@ class _BookingScreenState extends State<BookingScreen> {
     } catch (_) {}
   }
 
-  /// La position du client sert de départ (colis) ou d'arrivée (achats).
+  /// Cadre la carte sur le départ et l'arrivée.
+  void _fitRoute() {
+    final a = _from, b = _to;
+    if (a == null || b == null) return;
+    try {
+      _map.fitCamera(CameraFit.coordinates(
+        coordinates: [ll(a), ll(b)],
+        padding: EdgeInsets.fromLTRB(60, 160, 60, 420),
+        maxZoom: 16,
+      ));
+    } catch (_) {}
+  }
+
+  /// La position du client sert de départ (colis, taxi) ou d'arrivée (achats).
   Future<void> _locate() async {
     setState(() => _locating = true);
     final p = await currentPosition();
@@ -526,15 +580,19 @@ class _BookingScreenState extends State<BookingScreen> {
     if (c.text.isEmpty) c.text = name;
   }
 
-  void _setKind(OrderKind k) {
-    if (k == _kind) return;
+  void _setSvc(_Svc s) {
+    if (s == _svc) return;
+    final wasErrand = _kind == OrderKind.errand;
+    setState(() => _svc = s);
+    final isErrand = _kind == OrderKind.errand;
+    if (wasErrand == isErrand) return;
+    // Achats : le client est à l'arrivée, pas au départ.
     setState(() {
-      _kind = k;
       _results = const [];
       _query.clear();
       _fromNote.clear();
       _toNote.clear();
-      if (k != OrderKind.errand) {
+      if (!isErrand) {
         _from = _me;
         _to = null;
         _target = _Target.to;
@@ -562,7 +620,7 @@ class _BookingScreenState extends State<BookingScreen> {
       setState(() => _results = const []);
       return;
     }
-    _debounce = Timer(Duration(milliseconds: 800), () => _search(q));
+    _debounce = Timer(Duration(milliseconds: 700), () => _search(q));
   }
 
   Future<void> _search(String q) async {
@@ -594,15 +652,17 @@ class _BookingScreenState extends State<BookingScreen> {
       _results = const [];
       _query.clear();
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _fitRoute());
   }
 
   void _pickResult(Place p) {
     FocusScope.of(context).unfocus();
     _setPoint(p.point, p.name);
-    _moveTo(p.point);
+    if (_from == null || _to == null) _moveTo(p.point);
   }
 
   Future<void> _onTap(GeoPoint2 p) async {
+    FocusScope.of(context).unfocus();
     final target = _target;
     _setPoint(p, null);
     final name = await placeName(p);
@@ -610,11 +670,14 @@ class _BookingScreenState extends State<BookingScreen> {
     (target == _Target.from ? _fromNote : _toNote).text = name;
   }
 
-  Future<void> _continue(TaxiApp app, double km, double price, bool motoRide) async {
+  Future<void> _continue(TaxiApp app, double km, double price) async {
+    final moto = _svc == _Svc.moto;
+    final card = _kind == OrderKind.errand;
     final details = await showModalBottomSheet<_Details>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _DetailsSheet(kind: _kind, price: price, maxPassengers: motoRide ? 1 : 4),
+      builder: (_) => _DetailsSheet(
+          kind: _kind, price: price, maxPassengers: moto ? 1 : 4, payByCard: card),
     );
     if (details == null || !mounted) return;
     try {
@@ -637,7 +700,8 @@ class _BookingScreenState extends State<BookingScreen> {
         recipientPhone: details.recipientPhone,
         budget: details.budget,
         passengers: details.passengers,
-        motoRide: motoRide,
+        motoRide: moto,
+        payByCard: card,
       ));
     } catch (_) {
       if (!mounted) return;
@@ -646,42 +710,289 @@ class _BookingScreenState extends State<BookingScreen> {
     }
   }
 
-  Widget _pointRow({
-    required _Target t,
-    required IconData icon,
-    required Color color,
-    required String hint,
-    required TextEditingController note,
-    required bool set,
-  }) {
+  /// Services affichés (fermés par l'admin = masqués ; achats sans carte = « bientôt »).
+  List<_Svc> _services(TaxiSettings st) => [
+        if (st.parcelOn) _Svc.parcel,
+        if (st.errandOn) _Svc.errand,
+        if (st.rideOn) _Svc.car,
+        if (st.motoRideOn) _Svc.moto,
+      ];
+
+  bool _available(_Svc s, TaxiSettings st) =>
+      s == _Svc.errand ? st.errandAvailable : true;
+
+  /// Délai estimé : un livreur à ~5 min, puis ~3 min par km en ville.
+  String _eta(double km) => tr('~${(5 + km * 3).round()} دق', '~${(5 + km * 3).round()} min');
+
+  // ---------- Morceaux d'interface ----------
+
+  Widget _roundButton(IconData icon, String tip, VoidCallback? onTap, {Widget? child}) => Material(
+        color: Colors.white,
+        shape: CircleBorder(),
+        elevation: 3,
+        shadowColor: Colors.black38,
+        child: InkWell(
+          customBorder: CircleBorder(),
+          onTap: onTap,
+          child: Tooltip(
+            message: tip,
+            child: SizedBox(
+                width: 48, height: 48, child: Center(child: child ?? Icon(icon, color: TC.black))),
+          ),
+        ),
+      );
+
+  /// « Où vas-tu ? » : la grande barre de recherche en haut.
+  Widget _searchBar(String hint) {
+    final open = _queryFocus.hasFocus || _results.isNotEmpty;
+    return Material(
+      color: Colors.white,
+      elevation: 4,
+      shadowColor: Colors.black26,
+      borderRadius: BorderRadius.circular(open ? 18 : 30),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(
+          controller: _query,
+          focusNode: _queryFocus,
+          textInputAction: TextInputAction.search,
+          onChanged: _onTyped,
+          onSubmitted: (q) {
+            _debounce?.cancel();
+            if (q.trim().length >= 2) _search(q);
+          },
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          decoration: InputDecoration(
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            contentPadding: EdgeInsets.symmetric(vertical: 16),
+            prefixIcon: Icon(Icons.search, color: TC.black, size: 26),
+            hintText: hint,
+            hintStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: TC.black),
+            suffixIcon: _searching
+                ? Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox(
+                        width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
+                : (_query.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: tr('فسّخ', 'Effacer'),
+                        icon: Icon(Icons.close),
+                        onPressed: () => setState(() {
+                          _query.clear();
+                          _results = const [];
+                        }),
+                      )),
+          ),
+        ),
+        if (_results.isNotEmpty) ...[
+          Divider(height: 1),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: 280),
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: EdgeInsets.symmetric(vertical: 4),
+              itemCount: _results.length,
+              separatorBuilder: (_, __) => Divider(height: 1, indent: 64),
+              itemBuilder: (_, i) {
+                final r = _results[i];
+                final d = _me == null ? null : roadKm(_me!, r.point);
+                return ListTile(
+                  leading: CircleAvatar(
+                      backgroundColor: TC.chip,
+                      child: Icon(Icons.place_outlined, color: TC.black)),
+                  title: Text(r.name, style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(r.detail, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: d == null
+                      ? null
+                      : Text(tr('$d كم', '$d km'), style: TextStyle(color: TC.muted)),
+                  onTap: () => _pickResult(r),
+                );
+              },
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  /// Une ligne du trajet : rond noir (départ) ou carré noir (arrivée).
+  Widget _routeRow(_Target t, String label, String hint, bool set) {
     final active = _target == t;
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => setState(() => _target = t),
+      borderRadius: BorderRadius.circular(12),
+      onTap: () {
+        setState(() => _target = t);
+        _queryFocus.requestFocus();
+      },
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: active ? TC.yellow : TC.line, width: active ? 2 : 1),
+          color: active ? TC.chip : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(children: [
-          Icon(icon, color: color),
-          SizedBox(width: 8),
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: TC.black,
+              shape: t == _Target.from ? BoxShape.circle : BoxShape.rectangle,
+            ),
+          ),
+          SizedBox(width: 14),
           Expanded(
-            child: TextField(
-              controller: note,
-              onTap: () => setState(() => _target = t),
-              decoration: InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                filled: false,
-                hintText: hint,
+            child: Text(
+              set && label.isNotEmpty ? label : (set ? tr('على الكارطة', 'Sur la carte') : hint),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: set ? FontWeight.w700 : FontWeight.w500,
+                color: set ? TC.text : TC.muted,
               ),
             ),
           ),
-          Icon(set ? Icons.check_circle : Icons.radio_button_unchecked,
-              size: 18, color: set ? TC.green : TC.line),
+          if (active) Icon(Icons.edit_location_alt_outlined, size: 18, color: TC.muted),
+        ]),
+      ),
+    );
+  }
+
+  /// Carte de service : icône, nom, délai, prix (comme les choix d'Uber).
+  Widget _svcCard(_Svc s, TaxiSettings st, double km, bool ready) {
+    final selected = s == _svc;
+    final ok = _available(s, st);
+    final price = st.priceFor(km, s.kind, s == _Svc.moto);
+    return Opacity(
+      opacity: ok ? 1 : 0.45,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          if (!ok) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(tr('«شري وجيب» يتخلّص بالكارطة برك، والخلاص بالكارطة مازال ما تحلّش. قريب إن شاء الله.',
+                    '« Courses » se paie uniquement par carte, et le paiement par carte n’est pas encore ouvert. Bientôt.'))));
+            return;
+          }
+          _setSvc(s);
+        },
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: 150),
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? Colors.white : TC.ground,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: selected ? TC.black : Colors.transparent, width: 2),
+          ),
+          child: Row(children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(color: TC.chip, borderRadius: BorderRadius.circular(12)),
+              child: Icon(s.icon, color: TC.black, size: 26),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Flexible(
+                    child: Text(s.title,
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  ),
+                  if (ok && ready) ...[
+                    SizedBox(width: 6),
+                    Icon(Icons.schedule, size: 14, color: TC.muted),
+                    Text(' ${_eta(km)}', style: TextStyle(color: TC.muted, fontSize: 12)),
+                  ],
+                ]),
+                Text(ok ? s.blurb : tr('قريب · بالكارطة برك', 'Bientôt · carte uniquement'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: TC.muted, fontSize: 12)),
+              ]),
+            ),
+            SizedBox(width: 8),
+            if (!ok)
+              Icon(Icons.lock_outline, color: TC.muted)
+            else
+              Text(
+                ready ? money(price) : '—',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _drawer(TaxiApp app) {
+    final name = app.local['name'] ?? '';
+    return Drawer(
+      backgroundColor: Colors.white,
+      child: SafeArea(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, 24, 20, 16),
+            child: Row(children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: TC.chip,
+                child: Icon(Icons.person, color: TC.black, size: 30),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Text(name.isEmpty ? 'Limdina Express' : name,
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              ),
+            ]),
+          ),
+          Divider(height: 1),
+          ListTile(
+            leading: Icon(Icons.receipt_long_outlined, color: TC.black),
+            title: Text(tr('كوموندياتي', 'Mes commandes'), style: TextStyle(fontWeight: FontWeight.w700)),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => HistoryScreen(rides: widget.history)));
+            },
+          ),
+          ListTile(
+            leading: Icon(Icons.translate, color: TC.black),
+            title: Text(L.fr ? 'عربي' : 'Français', style: TextStyle(fontWeight: FontWeight.w700)),
+            onTap: () {
+              Navigator.pop(context);
+              app.setLang(L.fr ? 'ar' : 'fr');
+            },
+          ),
+          ListTile(
+            leading: Icon(Icons.logout, color: TC.black),
+            title: Text(tr('خروج', 'Se déconnecter'), style: TextStyle(fontWeight: FontWeight.w700)),
+            onTap: () async {
+              Navigator.pop(context);
+              if (await confirm(context, tr('تحب تخرج من الكونت؟', 'Se déconnecter du compte ?'))) {
+                await app.repo.signOut();
+                await app.clearLocal();
+                app.setUid('');
+              }
+            },
+          ),
+          Spacer(),
+          Divider(height: 1),
+          ListTile(
+            leading: Icon(Icons.delete_outline, color: TC.red),
+            title: Text(tr('فسّخ الكونت متاعي', 'Supprimer mon compte'),
+                style: TextStyle(color: TC.red, fontWeight: FontWeight.w700)),
+            onTap: () {
+              Navigator.pop(context);
+              _deleteAccount(context, app);
+            },
+          ),
+          Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(TaxiConfig.version, style: TextStyle(color: TC.muted, fontSize: 12)),
+          ),
         ]),
       ),
     );
@@ -690,243 +1001,151 @@ class _BookingScreenState extends State<BookingScreen> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<TaxiApp>();
-    final ready = _from != null && _to != null;
-    final km = ready ? roadKm(_from!, _to!) : 0.0;
-    final enabled = [for (final k in OrderKind.values) if (app.settings.isOn(k)) k];
-    if (enabled.isNotEmpty && !enabled.contains(_kind)) {
+    final st = app.settings;
+    final services = _services(st);
+    final usable = [for (final s in services) if (_available(s, st)) s];
+    if (usable.isNotEmpty && !usable.contains(_svc)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _setKind(enabled.first);
+        if (mounted) _setSvc(usable.first);
       });
     }
-    final st = app.settings;
-    // Taxi : voiture, moto, ou les deux selon ce que l'admin a ouvert.
-    final motoRide = _kind == OrderKind.ride &&
-        st.motoRideOn &&
-        (_moto || !st.rideOn);
-    final price = st.priceFor(km, _kind, motoRide);
+    final ready = _from != null && _to != null;
+    final km = ready ? roadKm(_from!, _to!) : 0.0;
+    final price = st.priceFor(km, _kind, _svc == _Svc.moto);
     final errand = _kind == OrderKind.errand;
     final ride = _kind == OrderKind.ride;
     final fromHint = errand
-        ? tr('منين نشريو؟ (حانوت، صيدلية…)', 'Où acheter ? (épicerie, pharmacie…)')
+        ? tr('منين نشريو؟', 'Où acheter ?')
         : (ride ? tr('وين انت؟', 'Où es-tu ?') : tr('منين ناخذوها؟', 'Où récupérer ?'));
-    final toHint = errand ? tr('وين نجيبوها؟', 'Où livrer les achats ?') : (ride ? tr('لوين ماشي؟', 'Où vas-tu ?') : tr('لوين نوصّلوها؟', 'Où livrer ?'));
-    final targetLabel = _target == _Target.from
-        ? (errand ? tr('الحانوت', 'le magasin') : (ride ? tr('بلاصتك', 'ta position') : tr('بلاصة الأخذ', 'le point de retrait')))
-        : (ride ? tr('الوجهة', 'la destination') : tr('بلاصة التوصيل', 'le point de livraison'));
+    final toHint = errand
+        ? tr('وين نجيبوها؟', 'Où livrer ?')
+        : (ride ? tr('وين ماشي؟', 'Où vas-tu ?') : tr('لوين نوصّلوها؟', 'Où livrer ?'));
+    final searchHint = _target == _Target.from ? fromHint : toHint;
+    final bottom = MediaQuery.of(context).padding.bottom;
+    final sheetBusy = _queryFocus.hasFocus || _results.isNotEmpty;
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Limdina Express'),
-        actions: [
-          LangButton(),
-          IconButton(
-            tooltip: tr('كوموندياتي', 'Mes commandes'),
-            icon: Icon(Icons.history),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => HistoryScreen(rides: widget.history))),
-          ),
-          PopupMenuButton<String>(
-            onSelected: (v) async {
-              if (v == 'logout') {
-                if (await confirm(context, tr('تحب تخرج من الكونت؟', 'Se déconnecter du compte ?'))) {
-                  await app.repo.signOut();
-                  await app.clearLocal();
-                  app.setUid('');
-                }
-              } else if (v == 'delete') {
-                await _deleteAccount(context, app);
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(value: 'logout', child: Text(tr('خروج', 'Se déconnecter'))),
-              PopupMenuItem(
-                  value: 'delete',
-                  child: Text(tr('فسّخ الكونت متاعي', 'Supprimer mon compte'), style: TextStyle(color: TC.red))),
+      drawer: _drawer(app),
+      body: Stack(children: [
+        Positioned.fill(
+          child: TaxiMap(
+            controller: _map,
+            center: _me ?? defaultCenter,
+            onTap: _onTap,
+            muted: true,
+            bottomInset: 360,
+            line: ready ? [_from!, _to!] : const [],
+            pins: [
+              if (_from != null)
+                MapPin(_from!, errand ? Icons.storefront : (ride ? Icons.person : Icons.inventory_2), TC.black),
+              if (_to != null) MapPin(_to!, Icons.flag, TC.black),
             ],
-          ),
-        ],
-      ),
-      body: Column(children: [
-        Container(
-          color: TC.black,
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: enabled.isEmpty
-              ? Text(tr('الخدمات مسكّرة توا. عاود بعد شوية.', 'Services fermés pour l’instant. Réessaie plus tard.'),
-                  style: TextStyle(color: Colors.white))
-              : SegmentedButton<OrderKind>(
-            showSelectedIcon: false,
-            style: SegmentedButton.styleFrom(
-              foregroundColor: Colors.white,
-              selectedForegroundColor: TC.black,
-              selectedBackgroundColor: TC.yellow,
-              side: BorderSide(color: TC.black2),
-            ),
-            segments: [
-              for (final k in enabled)
-                ButtonSegment(
-                    value: k,
-                    icon: Icon(switch (k) {
-                      OrderKind.parcel => Icons.inventory_2_outlined,
-                      OrderKind.errand => Icons.shopping_bag_outlined,
-                      OrderKind.ride => Icons.local_taxi_outlined,
-                    }),
-                    label: Text(k.label)),
-            ],
-            selected: {enabled.contains(_kind) ? _kind : (enabled.isEmpty ? _kind : enabled.first)},
-            onSelectionChanged: (v) => _setKind(v.first),
           ),
         ),
-        Expanded(
-          child: Stack(children: [
-            TaxiMap(
-              controller: _map,
-              center: _me ?? defaultCenter,
-              onTap: _onTap,
-              pins: [
-                if (_from != null)
-                  MapPin(_from!,
-                      errand ? Icons.storefront : (ride ? Icons.person_pin_circle : Icons.inventory_2),
-                      TC.black),
-                if (_to != null) MapPin(_to!, Icons.flag, TC.red),
-              ],
-            ),
-            Positioned(
-              top: 10,
-              left: 10,
-              right: 10,
-              child: Panel(
-                margin: EdgeInsets.zero,
-                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  TextField(
-                    controller: _query,
-                    textInputAction: TextInputAction.search,
-                    onChanged: _onTyped,
-                    onSubmitted: (q) {
-                      _debounce?.cancel();
-                      if (q.trim().length >= 2) _search(q);
-                    },
-                    decoration: InputDecoration(
-                      isDense: true,
-                      prefixIcon: Icon(Icons.search),
-                      hintText: tr('لوّج على $targetLabel، ولا نزّل على الكارطة', 'Chercher $targetLabel, ou touche la carte'),
-                      suffixIcon: _searching
-                          ? Padding(
-                              padding: EdgeInsets.all(12),
-                              child: SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2)),
-                            )
-                          : null,
+        // Haut : menu + « Où vas-tu ? »
+        SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Builder(
+                  builder: (ctx) => _roundButton(
+                      Icons.menu, tr('القائمة', 'Menu'), () => Scaffold.of(ctx).openDrawer()),
+                ),
+                Spacer(),
+                _roundButton(Icons.my_location, tr('البلاصة متاعي', 'Ma position'),
+                    _locating ? null : _locate,
+                    child: _locating
+                        ? SizedBox(
+                            width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : null),
+              ]),
+              SizedBox(height: 10),
+              _searchBar(searchHint),
+            ]),
+          ),
+        ),
+        // Bas : trajet, services, paiement, commander.
+        if (!sheetBusy)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.62),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 16, offset: Offset(0, -2))],
+              ),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(16, 10, 16, 14 + bottom),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(color: TC.line, borderRadius: BorderRadius.circular(2)),
                     ),
                   ),
-                  if (_results.isNotEmpty)
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: 220),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        padding: EdgeInsets.only(top: 6),
-                        itemCount: _results.length,
-                        separatorBuilder: (_, __) => Divider(height: 1),
-                        itemBuilder: (_, i) {
-                          final r = _results[i];
-                          final d = _me == null ? null : roadKm(_me!, r.point);
-                          return ListTile(
-                            dense: true,
-                            leading: Icon(Icons.place_outlined, color: TC.red),
-                            title: Text(r.name,
-                                style: TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle:
-                                Text(r.detail, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            trailing: d == null ? null : Text(tr('$d كم', '$d km')),
-                            onTap: () => _pickResult(r),
-                          );
-                        },
-                      ),
+                  _routeRow(_Target.from, _fromNote.text, fromHint, _from != null),
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(start: 16.5),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Container(width: 1.5, height: 10, color: TC.black),
                     ),
+                  ),
+                  _routeRow(_Target.to, _toNote.text, toHint, _to != null),
+                  SizedBox(height: 12),
+                  if (services.isEmpty)
+                    Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text(tr('الخدمات مسكّرة توا. عاود بعد شوية.', 'Services fermés pour l’instant. Réessaie plus tard.'),
+                          textAlign: TextAlign.center, style: TextStyle(color: TC.muted)),
+                    )
+                  else
+                    for (final s in services)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: 8),
+                        child: _svcCard(s, st, km, ready),
+                      ),
+                  // Mode de paiement
+                  Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6),
+                    child: Row(children: [
+                      Icon(errand ? Icons.credit_card : Icons.payments_outlined, color: TC.black),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          errand
+                              ? tr('كارطة بنكية · e-Dinar · Flouci', 'Carte bancaire · e-Dinar · Flouci')
+                              : tr('كاش', 'Espèces'),
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Text(
+                        errand
+                            ? tr('تخلّص قبل', 'Payé d’avance')
+                            : (ride ? tr('للشوفور', 'Au chauffeur') : tr('للليفرور', 'Au livreur')),
+                        style: TextStyle(color: TC.muted, fontSize: 12),
+                      ),
+                    ]),
+                  ),
+                  SizedBox(height: 6),
+                  FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: Size.fromHeight(56)),
+                    onPressed: ready && usable.contains(_svc) ? () => _continue(app, km, price) : null,
+                    child: Text(
+                      ready
+                          ? tr('اختار ${_svc.title}', 'Choisir ${_svc.title}')
+                          : (_from == null ? fromHint : toHint).replaceAll('؟', '').replaceAll(' ?', ''),
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                    ),
+                  ),
                 ]),
               ),
             ),
-            Positioned(
-              bottom: 12,
-              left: 12,
-              child: FloatingActionButton.small(
-                heroTag: 'loc',
-                backgroundColor: Colors.white,
-                foregroundColor: TC.black,
-                tooltip: tr('البلاصة متاعي', 'Ma position'),
-                onPressed: _locating ? null : _locate,
-                child: _locating
-                    ? SizedBox(
-                        width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Icon(Icons.my_location),
-              ),
-            ),
-          ]),
-        ),
-        Container(
-          color: Colors.white,
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            _pointRow(
-                t: _Target.from,
-                icon: errand ? Icons.storefront : (ride ? Icons.person_pin_circle : Icons.inventory_2),
-                color: TC.black,
-                hint: fromHint,
-                note: _fromNote,
-                set: _from != null),
-            SizedBox(height: 8),
-            _pointRow(
-                t: _Target.to,
-                icon: Icons.flag,
-                color: TC.red,
-                hint: toHint,
-                note: _toNote,
-                set: _to != null),
-            SizedBox(height: 10),
-            if (ride && st.rideOn && st.motoRideOn)
-              Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(value: false, icon: Icon(Icons.local_taxi), label: Text(tr('كرهبة', 'Voiture'))),
-                    ButtonSegment(value: true, icon: Icon(Icons.two_wheeler), label: Text(tr('موتو', 'Moto'))),
-                  ],
-                  selected: {_moto},
-                  onSelectionChanged: (v) => setState(() => _moto = v.first),
-                ),
-              ),
-            if (ready)
-              Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: Row(children: [
-                  Text(tr('تقريبا $km كم · ${ride ? tr('الكورسة', 'la course') : tr('التوصيل', 'la livraison')}', 'Environ $km km · ${ride ? tr('الكورسة', 'la course') : tr('التوصيل', 'la livraison')}'),
-                      style: TextStyle(color: TC.muted)),
-                  Spacer(),
-                  Text(money(price),
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                ]),
-              ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                  backgroundColor: TC.yellow,
-                  foregroundColor: TC.black,
-                  minimumSize: Size.fromHeight(54)),
-              onPressed: ready ? () => _continue(app, km, price, motoRide) : null,
-              icon: Icon(ride ? (motoRide ? Icons.two_wheeler : Icons.local_taxi) : Icons.delivery_dining),
-              label: Text(ready
-                  ? tr('كمّل · ${money(price)}', 'Continuer · ${money(price)}')
-                  : tr('حدّد ${_from == null ? fromHint.replaceAll(tr('؟', '?'), '') : toHint.replaceAll(tr('؟', '?'), '')}', 'Choisis ${_from == null ? fromHint.replaceAll(tr('؟', '?'), '') : toHint.replaceAll(tr('؟', '?'), '')}')),
-            ),
-            SizedBox(height: 4),
-            Text(
-                errand
-                    ? tr('تخلّص الليفرور كاش: السلعة + التوصيل', 'Paie le livreur en cash : articles + livraison')
-                    : (ride ? tr('الخلاص كاش للتاكسي', 'Paiement en cash au taxi') : tr('الخلاص كاش للليفرور', 'Paiement en cash au livreur')),
-                style: TextStyle(color: TC.muted, fontSize: 12)),
-          ]),
-        ),
+          ),
       ]),
     );
   }
@@ -947,7 +1166,10 @@ class _DetailsSheet extends StatefulWidget {
   final OrderKind kind;
   final double price;
   final int maxPassengers;
-  _DetailsSheet({required this.kind, required this.price, this.maxPassengers = 4});
+  /// Achats payés d'avance par carte (livraison + plafond).
+  final bool payByCard;
+  _DetailsSheet(
+      {required this.kind, required this.price, this.maxPassengers = 4, this.payByCard = false});
   @override
   State<_DetailsSheet> createState() => _DetailsSheetState();
 }
@@ -1029,7 +1251,10 @@ class _DetailsSheetState extends State<_DetailsSheet> {
                   decoration: InputDecoration(
                     labelText: tr('أقصى ما تحب تصرف على السلعة', 'Montant maximum pour les articles'),
                     suffixText: tr('د.ت', 'DT'),
-                    helperText: tr('الليفرور يخلّص من جيبو، وانت ترجّعلو كي يوصل', 'Le livreur avance l’argent, tu le rembourses à la livraison'),
+                    helperText: widget.payByCard
+                        ? tr('تخلّصو بالكارطة مع التوصيل. كان السلعة جات أرخص، نرجّعولك الفرق.', 'Payé par carte avec la livraison. Si les articles coûtent moins, on te rend la différence.')
+                        : tr('الليفرور يخلّص من جيبو، وانت ترجّعلو كي يوصل', 'Le livreur avance l’argent, tu le rembourses à la livraison'),
+                    helperMaxLines: 3,
                   ),
                   validator: (v) {
                     final n = double.tryParse((v ?? '').trim().replaceAll(',', '.'));
@@ -1061,10 +1286,7 @@ class _DetailsSheetState extends State<_DetailsSheet> {
               ],
               SizedBox(height: 14),
               FilledButton(
-                style: FilledButton.styleFrom(
-                    backgroundColor: TC.yellow,
-                    foregroundColor: TC.black,
-                    minimumSize: Size.fromHeight(54)),
+                style: FilledButton.styleFrom(minimumSize: Size.fromHeight(56)),
                 onPressed: () {
                   if (!_form.currentState!.validate()) return;
                   Navigator.pop(
@@ -1078,7 +1300,9 @@ class _DetailsSheetState extends State<_DetailsSheet> {
                     ),
                   );
                 },
-                child: Text('${ride ? tr('اطلب تاكسي', 'Commander un taxi') : tr('اطلب ليفرور', 'Commander un livreur')} · ${money(widget.price)}'),
+                child: Text(widget.payByCard
+                    ? tr('كمّل للخلاص بالكارطة', 'Continuer vers le paiement par carte')
+                    : '${ride ? tr('اطلب تاكسي', 'Commander un taxi') : tr('اطلب ليفرور', 'Commander un livreur')} · ${money(widget.price)}'),
               ),
             ],
           ),
@@ -1117,16 +1341,41 @@ class _RideScreenState extends State<RideScreen> {
   void _checkTimeout() {
     final r = widget.ride;
     if (r.status == RideStatus.requested &&
-        DateTime.now().difference(r.createdAt) > TaxiConfig.requestTimeout) {
+        DateTime.now().difference(r.openSince) > TaxiConfig.requestTimeout) {
       _timer?.cancel();
       context.read<TaxiApp>().repo.cancelRide(r.id, 'timeout');
     }
+  }
+
+  bool _paying = false;
+
+  /// Ouvre la page de paiement Konnect (carte, e-Dinar, Flouci).
+  Future<void> _pay(Ride r) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _paying = true);
+    try {
+      final res = await FirebaseFunctions.instanceFor(region: TaxiConfig.functionsRegion)
+          .httpsCallable('konnectCreatePayment')
+          .call({'rideId': r.id, 'lang': L.lang});
+      final url = (res.data as Map?)?['payUrl'] as String?;
+      if (url == null) throw Exception('payUrl');
+      final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!ok) throw Exception('launch');
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(tr('الخلاص ما تحلّش. ثبّت في الإنترنت وعاود.', 'Le paiement n’a pas pu s’ouvrir. Vérifie ta connexion et réessaie.'))));
+    }
+    if (mounted) setState(() => _paying = false);
   }
 
   @override
   void didUpdateWidget(RideScreen old) {
     super.didUpdateWidget(old);
     final r = widget.ride;
+    if (old.ride.id == r.id && !old.ride.paid && r.paid) {
+      Notifier.show(tr('الخلاص تعدّى ✓', 'Paiement reçu ✓'),
+          tr('توا نلوّجو على ليفرور.', 'On cherche maintenant un livreur.'));
+    }
     if (old.ride.id == r.id && old.ride.status != r.status) {
       switch (r.status) {
         case RideStatus.accepted:
@@ -1159,6 +1408,8 @@ class _RideScreenState extends State<RideScreen> {
             key: ValueKey(r.driverPos == null),
             center: r.driverPos ?? r.pickup,
             zoom: 14,
+            muted: true,
+            line: [r.pickup, r.dest],
             pins: [
               MapPin(
                   r.pickup,
@@ -1168,11 +1419,11 @@ class _RideScreenState extends State<RideScreen> {
                     OrderKind.parcel => Icons.inventory_2,
                   },
                   TC.black),
-              MapPin(r.dest, Icons.flag, TC.red),
+              MapPin(r.dest, Icons.flag, TC.black),
               if (r.driverPos != null)
                 MapPin(r.driverPos!,
                     r.kind == OrderKind.ride && !r.motoRide ? Icons.local_taxi : Icons.two_wheeler,
-                    TC.yellowDark),
+                    TC.green),
             ],
           ),
         ),
@@ -1183,20 +1434,46 @@ class _RideScreenState extends State<RideScreen> {
           padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).padding.bottom),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              if (r.status == RideStatus.requested)
+              if (r.status == RideStatus.requested && !r.awaitingPayment)
                 Padding(
                   padding: EdgeInsetsDirectional.only(end: 10),
                   child: SizedBox(
                       width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5)),
                 ),
-              Expanded(child: Text(r.statusText, style: Theme.of(context).textTheme.titleLarge)),
+              Expanded(
+                  child: Text(
+                      r.awaitingPayment
+                          ? tr('خلّص باش نبداو نلوّجو على ليفرور', 'Paie pour qu’on cherche un livreur')
+                          : r.statusText,
+                      style: Theme.of(context).textTheme.titleLarge)),
             ]),
             SizedBox(height: 10),
+            if (r.awaitingPayment) ...[
+              FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: Size.fromHeight(56)),
+                onPressed: _paying ? null : () => _pay(r),
+                icon: _paying
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : Icon(Icons.credit_card),
+                label: Text(tr('خلّص ${money(r.cardAmount)}', 'Payer ${money(r.cardAmount)}'),
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              ),
+              Padding(
+                padding: EdgeInsets.only(top: 6, bottom: 10),
+                child: Text(
+                    tr('كارطة بنكية، e-Dinar ولا Flouci. بعد الخلاص ارجع للتطبيق.', 'Carte bancaire, e-Dinar ou Flouci. Reviens dans l’appli après le paiement.'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: TC.muted, fontSize: 12)),
+              ),
+            ],
             if (r.driverName != null)
               Panel(
                 child: Row(children: [
                   CircleAvatar(
-                      backgroundColor: TC.yellow,
+                      backgroundColor: TC.chip,
                       child: Icon(r.kind == OrderKind.ride && !r.motoRide ? Icons.local_taxi : Icons.two_wheeler,
                           color: TC.black)),
                   SizedBox(width: 12),
@@ -1236,12 +1513,25 @@ class _RideScreenState extends State<RideScreen> {
                         : tr('حتى ${money(r.budget ?? 0)} (يتحدّد كي يشري)', 'jusqu’à ${money(r.budget ?? 0)} (fixé à l’achat)'),
                     style: TextStyle(fontWeight: FontWeight.w700)),
               ]),
-            Row(children: [
-              Expanded(
-                  child: Text(tr('تخلّص كاش', 'Payer en cash'), style: TextStyle(fontWeight: FontWeight.w800))),
-              Text(money(r.totalToPay),
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-            ]),
+            if (r.payByCard) ...[
+              Row(children: [
+                Expanded(
+                    child: Text(
+                        r.paid ? tr('مخلّص بالكارطة ✓', 'Payé par carte ✓') : tr('تخلّص بالكارطة', 'À payer par carte'),
+                        style: TextStyle(fontWeight: FontWeight.w800))),
+                Text(money(r.paidAmount ?? r.cardAmount),
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              ]),
+              if (r.refundDue > 0)
+                Text(tr('نرجّعولك ${money(r.refundDue)} (السلعة جات أرخص)', 'On te rend ${money(r.refundDue)} (articles moins chers)'),
+                    style: TextStyle(color: TC.green, fontWeight: FontWeight.w700)),
+            ] else
+              Row(children: [
+                Expanded(
+                    child: Text(tr('تخلّص كاش', 'Payer en cash'), style: TextStyle(fontWeight: FontWeight.w800))),
+                Text(money(r.totalToPay),
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              ]),
             if (canCancel) ...[
               SizedBox(height: 12),
               OutlinedButton(

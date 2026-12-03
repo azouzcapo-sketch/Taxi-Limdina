@@ -8,8 +8,10 @@ class TC {
   static const yellow = Color(0xFFFFC400);
   static const yellowSoft = Color(0xFFFFF3C4);
   static const yellowDark = Color(0xFF7A5C00);
-  static const ground = Color(0xFFF5F5F2);
-  static const line = Color(0xFFE2E2DC);
+  static const ground = Color(0xFFF6F6F6);
+  /// Gris clair des champs et des cartes de service (style Uber).
+  static const chip = Color(0xFFEEEEEE);
+  static const line = Color(0xFFE2E2E2);
   static const text = Color(0xFF16171A);
   static const muted = Color(0xFF5C5E66);
   static const onDarkMuted = Color(0xFFB5B7BF);
@@ -42,14 +44,31 @@ ThemeData taxiTheme() {
       titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: TC.black,
-      foregroundColor: Colors.white,
+      backgroundColor: Colors.white,
+      foregroundColor: TC.black,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0.5,
+      shape: const Border(bottom: BorderSide(color: TC.line)),
       titleTextStyle:
-          GoogleFonts.cairo(fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white),
+          GoogleFonts.cairo(fontSize: 19, fontWeight: FontWeight.w800, color: TC.black),
     ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    ),
+    dialogTheme: const DialogThemeData(
+        backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
+    snackBarTheme: const SnackBarThemeData(
+        behavior: SnackBarBehavior.floating, backgroundColor: TC.black),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(48, 50),
+        minimumSize: const Size(48, 52),
+        backgroundColor: TC.black,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: TC.chip,
         shape: shape,
         textStyle: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 15),
       ),
@@ -65,17 +84,20 @@ ThemeData taxiTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
+      fillColor: TC.chip,
       border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: TC.line)),
+          borderSide: BorderSide.none),
       enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: TC.line)),
+          borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: TC.black, width: 2)),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.white,
-      indicatorColor: TC.yellowSoft,
+      indicatorColor: TC.chip,
       labelTextStyle: WidgetStatePropertyAll(
           GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.w600)),
     ),

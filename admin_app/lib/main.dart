@@ -344,6 +344,14 @@ class _RidesState extends State<_Rides> {
                       Text(tr('لـ: ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} كم · ${r.kind == OrderKind.ride ? tr('كورسة', 'course') : tr('توصيل', 'livraison')} ${money(r.price)}', 'Vers : ${r.destLabel.isEmpty ? '—' : r.destLabel} · ${r.distanceKm} km · ${r.kind == OrderKind.ride ? tr('كورسة', 'course') : tr('توصيل', 'livraison')} ${money(r.price)}') +
                           '${r.itemsCost != null ? tr(' · سلعة ${money(r.itemsCost!)}', ' · articles ${money(r.itemsCost!)}') : ''}',
                           style: TextStyle(fontSize: 13)),
+                      if (r.payByCard)
+                        Text(
+                            r.paid
+                                ? tr('💳 مخلّص بالكارطة ${money(r.paidAmount ?? r.cardAmount)}', '💳 Payé par carte ${money(r.paidAmount ?? r.cardAmount)}') +
+                                    (r.refundDue > 0 ? tr(' · رجّع للحريف ${money(r.refundDue)}', ' · à rembourser ${money(r.refundDue)}') : '')
+                                : tr('💳 يستنّى الخلاص بالكارطة', '💳 En attente du paiement par carte'),
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700,
+                                color: r.refundDue > 0 ? TC.red : TC.green)),
                       PhoneLine(phone: r.clientPhone, label: tr('تليفون الحريف', 'Téléphone du client')),
                       if (r.rating != null)
                         Text(tr('التقييم: ${'★' * r.rating!}${r.ratingComment == null ? '' : ' · ${r.ratingComment}'}', 'Note : ${'★' * r.rating!}${r.ratingComment == null ? '' : ' · ${r.ratingComment}'}'),
@@ -760,6 +768,7 @@ class _SettingsState extends State<_Settings> {
   late bool _errandOn = s.errandOn;
   late bool _rideOn = s.rideOn;
   late bool _motoRideOn = s.motoRideOn;
+  late bool _cardPaymentOn = s.cardPaymentOn;
   bool _busy = false;
 
   @override
@@ -802,6 +811,7 @@ class _SettingsState extends State<_Settings> {
             errandOn: _errandOn,
             rideOn: _rideOn,
             motoRideOn: _motoRideOn,
+            cardPaymentOn: _cardPaymentOn,
           ));
       messenger.showSnackBar(SnackBar(content: Text(tr('تسجّل ✓', 'Enregistré ✓'))));
     } catch (_) {
@@ -839,6 +849,11 @@ class _SettingsState extends State<_Settings> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(tr('🛒 شري وجيب', '🛒 Courses à domicile')),
+          subtitle: Text(
+              _cardPaymentOn
+                  ? tr('يتخلّص بالكارطة برك', 'Payé uniquement par carte')
+                  : tr('مسكّر للحرفاء لين تحلّ الخلاص بالكارطة', 'Fermé aux clients tant que le paiement par carte est désactivé'),
+              style: TextStyle(fontSize: 12, color: TC.muted)),
           value: _errandOn,
           onChanged: (v) => setState(() => _errandOn = v),
         ),
@@ -864,6 +879,23 @@ class _SettingsState extends State<_Settings> {
               return;
             }
             setState(() => _motoRideOn = v);
+          },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('💳 الخلاص بالكارطة (Konnect)', '💳 Paiement par carte (Konnect)')),
+          subtitle: Text(
+              tr('حلّو كان بعد ما تتحطّ الـCloud Functions ومفاتيح Konnect. من غيرهم الحريف ما ينجمش يخلّص.', 'À activer seulement après avoir déployé les Cloud Functions et les clés Konnect. Sinon le client ne pourra pas payer.'),
+              style: TextStyle(fontSize: 12, color: TC.red)),
+          value: _cardPaymentOn,
+          onChanged: (v) async {
+            if (v &&
+                !await confirm(context, tr('تحلّ الخلاص بالكارطة؟', 'Activer le paiement par carte ?'),
+                    body: tr('ثبّت اللي الـCloud Functions تحطّو ومفاتيح Konnect محطوطين (functions/README.md).', 'Vérifie que les Cloud Functions et les clés Konnect sont en place (functions/README.md).'),
+                    yes: tr('إيه، كل شي حاضر', 'Oui, tout est prêt'))) {
+              return;
+            }
+            setState(() => _cardPaymentOn = v);
           },
         ),
         Divider(height: 24),

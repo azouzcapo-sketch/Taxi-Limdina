@@ -25,6 +25,12 @@ class TaxiMap extends StatelessWidget {
   final List<MapPin> pins;
   final void Function(GeoPoint2 p)? onTap;
   final MapController? controller;
+  /// Carte grise et sobre (style Uber) ; les repères restent en couleur.
+  final bool muted;
+  /// Trait noir entre deux points (trajet).
+  final List<GeoPoint2> line;
+  /// Place libre en bas (ex. feuille de commande) pour l'attribution.
+  final double bottomInset;
   TaxiMap({
     super.key,
     required this.center,
@@ -32,7 +38,17 @@ class TaxiMap extends StatelessWidget {
     this.pins = const [],
     this.onTap,
     this.controller,
+    this.muted = false,
+    this.line = const [],
+    this.bottomInset = 0,
   });
+
+  static const _grey = ColorFilter.matrix(<double>[
+    0.28, 0.55, 0.09, 0, 18, //
+    0.28, 0.55, 0.09, 0, 18,
+    0.28, 0.55, 0.09, 0, 22,
+    0, 0, 0, 1, 0,
+  ]);
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +65,18 @@ class TaxiMap extends StatelessWidget {
         TileLayer(
           urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
           userAgentPackageName: 'tn.limdinaexpress',
+          tileBuilder: muted
+              ? (context, tile, _) => ColorFiltered(colorFilter: _grey, child: tile)
+              : null,
         ),
+        if (line.length >= 2)
+          PolylineLayer(polylines: [
+            Polyline(
+              points: [for (final p in line) ll(p)],
+              strokeWidth: 4,
+              color: TC.black,
+            ),
+          ]),
         MarkerLayer(markers: [
           for (final p in pins)
             Marker(
@@ -71,7 +98,7 @@ class TaxiMap extends StatelessWidget {
         Align(
           alignment: Alignment.bottomLeft,
           child: Padding(
-            padding: EdgeInsets.all(4),
+            padding: EdgeInsets.fromLTRB(4, 4, 4, 4 + bottomInset),
             child: Text('© OpenStreetMap',
                 style: TextStyle(fontSize: 10, color: Colors.black54)),
           ),
