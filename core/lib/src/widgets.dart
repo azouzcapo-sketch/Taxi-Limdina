@@ -15,8 +15,14 @@ class MapPin {
   final IconData icon;
   final Color color;
   final String? label;
-  MapPin(this.point, this.icon, this.color, {this.label});
+  final VoidCallback? onTap;
+  /// Repère mis en avant (plus grand, bord noir).
+  final bool selected;
+  MapPin(this.point, this.icon, this.color, {this.label, this.onTap, this.selected = false});
 }
+
+Widget _maybeTip(String? label, Widget child) =>
+    label == null || label.isEmpty ? child : Tooltip(message: label, child: child);
 
 /// Carte OpenStreetMap (gratuite, sans clé).
 class TaxiMap extends StatelessWidget {
@@ -29,6 +35,8 @@ class TaxiMap extends StatelessWidget {
   final bool muted;
   /// Trait noir entre deux points (trajet).
   final List<GeoPoint2> line;
+  /// Traits fins supplémentaires (ex. livreurs proches → client).
+  final List<List<GeoPoint2>> extraLines;
   /// Place libre en bas (ex. feuille de commande) pour l'attribution.
   final double bottomInset;
   TaxiMap({
@@ -40,6 +48,7 @@ class TaxiMap extends StatelessWidget {
     this.controller,
     this.muted = false,
     this.line = const [],
+    this.extraLines = const [],
     this.bottomInset = 0,
   });
 
@@ -69,6 +78,16 @@ class TaxiMap extends StatelessWidget {
               ? (context, tile, _) => ColorFiltered(colorFilter: _grey, child: tile)
               : null,
         ),
+        if (extraLines.isNotEmpty)
+          PolylineLayer(polylines: [
+            for (final l in extraLines)
+              if (l.length >= 2)
+                Polyline(
+                  points: [for (final p in l) ll(p)],
+                  strokeWidth: 2.5,
+                  color: TC.green.withValues(alpha: 0.8),
+                ),
+          ]),
         if (line.length >= 2)
           PolylineLayer(polylines: [
             Polyline(
@@ -81,17 +100,24 @@ class TaxiMap extends StatelessWidget {
           for (final p in pins)
             Marker(
               point: ll(p.point),
-              width: 46,
-              height: 46,
+              width: p.selected ? 56 : 46,
+              height: p.selected ? 56 : 46,
               alignment: Alignment.topCenter,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: p.color,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 3),
-                  boxShadow: [BoxShadow(blurRadius: 6, color: Colors.black26)],
+              child: GestureDetector(
+                onTap: p.onTap,
+                child: _maybeTip(
+                  p.label,
+                  Container(
+                    decoration: BoxDecoration(
+                      color: p.color,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                          color: p.selected ? TC.black : Colors.white, width: p.selected ? 4 : 3),
+                      boxShadow: [BoxShadow(blurRadius: 6, color: Colors.black26)],
+                    ),
+                    child: Icon(p.icon, color: Colors.white, size: p.selected ? 26 : 22),
+                  ),
                 ),
-                child: Icon(p.icon, color: Colors.white, size: 22),
               ),
             ),
         ]),

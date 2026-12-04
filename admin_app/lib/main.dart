@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:provider/provider.dart';
 import 'package:tl_core/tl_core.dart';
 
@@ -93,7 +95,7 @@ class _AdminHomeState extends State<AdminHome> {
   @override
   Widget build(BuildContext context) {
     final app = context.read<TaxiApp>();
-    final titles = [tr('الإحصائيات', 'Statistiques'), tr('الكوموندات', 'Commandes'), tr('الحرفاء', 'Clients'), tr('الليفرورات', 'Livreurs'), tr('الأسوام والإعدادات', 'Tarifs et réglages')];
+    final titles = [tr('الإحصائيات', 'Statistiques'), tr('الخريطة', 'Carte en direct'), tr('الكوموندات', 'Commandes'), tr('الحرفاء', 'Clients'), tr('الليفرورات', 'Livreurs'), tr('الأسوام والإعدادات', 'Tarifs et réglages')];
     return StreamBuilder<List<Ride>>(
       stream: app.repo.watchAllRides(),
       builder: (context, rs) => StreamBuilder<List<Driver>>(
@@ -109,6 +111,7 @@ class _AdminHomeState extends State<AdminHome> {
             appBar: AppBar(title: Text('Admin · ${titles[_tab]}'), actions: [LangButton()]),
             body: IndexedStack(index: _tab, children: [
               _Stats(rides: rides, drivers: drivers),
+              _LiveMap(rides: rides, drivers: drivers),
               _Rides(rides: rides),
               _Clients(clients: clients, rides: rides),
               _Drivers(drivers: drivers, rides: rides),
@@ -118,7 +121,8 @@ class _AdminHomeState extends State<AdminHome> {
               selectedIndex: _tab,
               onDestinationSelected: (i) => setState(() => _tab = i),
               destinations: [
-                NavigationDestination(icon: Icon(Icons.insights_outlined), label: tr('الإحصائيات', 'Statistiques')),
+                NavigationDestination(icon: Icon(Icons.insights_outlined), label: tr('الإحصائيات', 'Stats')),
+                NavigationDestination(icon: Icon(Icons.map_outlined), label: tr('الخريطة', 'Carte')),
                 NavigationDestination(icon: Icon(Icons.route_outlined), label: tr('الكوموندات', 'Commandes')),
                 NavigationDestination(icon: Icon(Icons.people_outline), label: tr('الحرفاء', 'Clients')),
                 NavigationDestination(
@@ -948,5 +952,325 @@ class _SettingsState extends State<_Settings> {
         ),
       ]),
     );
+  }
+}
+
+// ---------------- Carte en direct ----------------
+
+/// Carte en direct : livreurs en ligne, demandes en attente, et pour une
+/// demande choisie, les livreurs libres les plus proches.
+class _LiveMap extends StatefulWidget {
+  final List<Ride> rides;
+  final List<Driver> drivers;
+  _LiveMap({required this.rides, required this.drivers});
+  @override
+  State<_LiveMap> createState() => _LiveMapState();
+}
+
+class _LiveMapState extends State<_LiveMap> {
+  final _map = MapController();
+  String? _rideId;
+  String? _driverId;
+  Timer? _tick;
+
+  /// Position envoyée il y a moins de 2 min : livreur « en direct ».
+  static const _fresh = Duration(minutes: 2);
+  /// Au-delà de 15 min sans position, on ne l'affiche plus.
+  static const _stale = Duration(minutes: 15);
+
+  @override
+  void initState() {
+    super.initState();
+    // Rafraîchit les « il y a X min » et retire les positions trop vieilles.
+    _tick = Timer.periodic(Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  void _moveTo(GeoPoint2 p, [double zoom = 15]) {
+    try {
+      _map.move(ll(p), zoom);
+    } catch (_) {}
+  }
+
+  String _ago(DateTime? t) {
+    if (t == null) return tr('ما نعرفوش', 'inconnu');
+    final m = DateTime.now().difference(t).inMinutes;
+    if (m < 1) return tr('توا', 'à l’instant');
+    return tr('قبل $m دق', 'il y a $m min');
+  }
+
+  Future<void> _assign(Ride r, Driver d) async {
+    final app = context.read<TaxiApp>();
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await confirm(context, tr('تعطي الكوموند لـ ${d.name}؟', 'Confier la commande à ${d.name} ?'),
+        body: tr('تظهرلو وحدها في التطبيق متاعو. كلّمو قبل باش يعرف.', 'Elle apparaîtra directement dans son application. Appelle-le d’abord pour le prévenir.'),
+        yes: tr('اعطيهالو', 'Confier'))) {
+      return;
+    }
+    try {
+      final ok = await app.repo.acceptRide(r.id, d, d.position);
+      messenger.showSnackBar(SnackBar(
+          content: Text(ok
+              ? tr('الكوموند ولّات عند ${d.name} ✓', 'Commande confiée à ${d.name} ✓')
+              : tr('الكوموند تاخذت ولا تلغات قبل.', 'La commande a déjà été prise ou annulée.'))));
+      if (ok && mounted) setState(() => _rideId = null);
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(tr('ما تعدّاتش. ثبّت في الإنترنت.', 'Échec. Vérifie ta connexion.'))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final busyIds = {
+      for (final r in widget.rides)
+        if (r.isActive && r.status != RideStatus.requested && r.driverId != null) r.driverId!
+    };
+    // Livreurs visibles : approuvés, en ligne, position récente.
+    final live = [
+      for (final d in widget.drivers)
+        if (d.status == DriverStatus.approved &&
+            d.online &&
+            d.position != null &&
+            d.seenAt != null &&
+            now.difference(d.seenAt!) < _stale)
+          d
+    ];
+    final open = [
+      for (final r in widget.rides)
+        if (r.status == RideStatus.requested &&
+            !r.awaitingPayment &&
+            now.difference(r.openSince) < TaxiConfig.requestTimeout)
+          r
+    ];
+    final ride = open.where((r) => r.id == _rideId).firstOrNull;
+    final driver = live.where((d) => d.id == _driverId).firstOrNull;
+
+    // Livreurs libres capables de prendre la demande choisie, du plus proche au plus loin.
+    final near = ride == null
+        ? <(Driver, double)>[]
+        : ([
+            for (final d in live)
+              if (!busyIds.contains(d.id) && d.canTake(ride)) (d, roadKm(d.position!, ride.pickup))
+          ]..sort((a, b) => a.$2.compareTo(b.$2)));
+
+    final freeCount = live.where((d) => !busyIds.contains(d.id)).length;
+
+    return Stack(children: [
+      Positioned.fill(
+        child: TaxiMap(
+          controller: _map,
+          center: ride?.pickup ?? live.firstOrNull?.position ?? defaultCenter,
+          zoom: 13,
+          muted: true,
+          bottomInset: 250,
+          onTap: (_) => setState(() {
+            _rideId = null;
+            _driverId = null;
+          }),
+          extraLines: [
+            for (final n in near.take(3)) [n.$1.position!, ride!.pickup],
+          ],
+          line: ride == null ? const [] : [ride.pickup, ride.dest],
+          pins: [
+            for (final r in open)
+              MapPin(
+                r.pickup,
+                switch (r.kind) {
+                  OrderKind.parcel => Icons.inventory_2,
+                  OrderKind.errand => Icons.shopping_bag,
+                  OrderKind.ride => Icons.person_pin,
+                },
+                TC.red,
+                label: '${r.serviceLabel} · ${r.clientName}',
+                selected: r.id == _rideId,
+                onTap: () => setState(() {
+                  _rideId = r.id;
+                  _driverId = null;
+                }),
+              ),
+            for (final d in live)
+              MapPin(
+                d.position!,
+                d.vehicle == Vehicle.car ? Icons.local_taxi : Icons.two_wheeler,
+                busyIds.contains(d.id)
+                    ? TC.black
+                    : (now.difference(d.seenAt!) < _fresh ? TC.green : TC.muted),
+                label: d.name,
+                selected: d.id == _driverId || near.take(3).any((n) => n.$1.id == d.id),
+                onTap: () => setState(() {
+                  _driverId = d.id;
+                  _rideId = null;
+                }),
+              ),
+          ],
+        ),
+      ),
+      // Légende
+      Positioned(
+        top: 10,
+        left: 10,
+        right: 10,
+        child: Material(
+          color: Colors.white,
+          elevation: 3,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Wrap(spacing: 14, runSpacing: 4, children: [
+              _legend(TC.green, tr('فارغ ($freeCount)', 'Libre ($freeCount)')),
+              _legend(TC.black, tr('في كوموند (${busyIds.length})', 'En course (${busyIds.length})')),
+              _legend(TC.muted, tr('ما بعثش بلاصتو', 'Position ancienne')),
+              _legend(TC.red, tr('طلبات (${open.length})', 'Demandes (${open.length})')),
+            ]),
+          ),
+        ),
+      ),
+      // Panneau du bas
+      Align(
+        alignment: Alignment.bottomCenter,
+        child: Container(
+          constraints: BoxConstraints(maxHeight: 280),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 12)],
+          ),
+          child: driver != null
+              ? _driverPanel(driver, busyIds.contains(driver.id))
+              : (ride != null ? _ridePanel(ride, near) : _openList(open, live, busyIds)),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _legend(Color c, String t) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 12, height: 12, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+        SizedBox(width: 5),
+        Text(t, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+      ]);
+
+  /// Rien de choisi : la liste des demandes en attente.
+  Widget _openList(List<Ride> open, List<Driver> live, Set<String> busy) {
+    if (open.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.all(18),
+        child: Text(
+            live.isEmpty
+                ? tr('حتى ليفرور مش في الخدمة توا، وحتى طلب.', 'Aucun livreur en ligne et aucune demande.')
+                : tr('حتى طلب يستنّى. ${live.length} ليفرور في الخدمة.', 'Aucune demande en attente. ${live.length} livreur(s) en ligne.'),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.w700)),
+      );
+    }
+    return ListView(shrinkWrap: true, padding: EdgeInsets.symmetric(vertical: 8), children: [
+      Padding(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 6),
+        child: Text(tr('طلبات تستنّى · نزّل على وحدة باش تشوف أقرب ليفرور', 'Demandes en attente · touche-en une pour voir le livreur le plus proche'),
+            style: TextStyle(fontWeight: FontWeight.w800)),
+      ),
+      for (final r in open)
+        ListTile(
+          leading: CircleAvatar(backgroundColor: TC.red, child: Icon(Icons.priority_high, color: Colors.white)),
+          title: Text('${r.serviceLabel} · ${r.clientName}', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(
+              '${r.pickupLabel.isEmpty ? '—' : r.pickupLabel} · ${_ago(r.openSince)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
+          trailing: Text(money(r.price), style: TextStyle(fontWeight: FontWeight.w800)),
+          onTap: () {
+            setState(() => _rideId = r.id);
+            _moveTo(r.pickup, 14);
+          },
+        ),
+    ]);
+  }
+
+  /// Une demande choisie : les livreurs libres les plus proches.
+  Widget _ridePanel(Ride r, List<(Driver, double)> near) {
+    return ListView(shrinkWrap: true, padding: EdgeInsets.symmetric(vertical: 8), children: [
+      ListTile(
+        title: Text('${r.serviceLabel} · ${r.clientName}', style: TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text(
+            tr('منين: ${r.pickupLabel.isEmpty ? '—' : r.pickupLabel} · ${money(r.price)}', 'Départ : ${r.pickupLabel.isEmpty ? '—' : r.pickupLabel} · ${money(r.price)}'),
+            maxLines: 2),
+        trailing: IconButton(
+          tooltip: tr('سكّر', 'Fermer'),
+          icon: Icon(Icons.close),
+          onPressed: () => setState(() => _rideId = null),
+        ),
+      ),
+      Divider(height: 1),
+      if (near.isEmpty)
+        Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(tr('حتى ليفرور فارغ ينجم ياخذها توا.', 'Aucun livreur libre ne peut la prendre pour l’instant.'),
+              textAlign: TextAlign.center, style: TextStyle(color: TC.red, fontWeight: FontWeight.w700)),
+        )
+      else
+        for (final (i, n) in near.take(5).indexed)
+          ListTile(
+            leading: CircleAvatar(
+              backgroundColor: i == 0 ? TC.green : TC.chip,
+              child: Text('${i + 1}',
+                  style: TextStyle(color: i == 0 ? Colors.white : TC.black, fontWeight: FontWeight.w800)),
+            ),
+            title: Text('${n.$1.name} · ${n.$1.vehicleLabel}', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(
+                tr('${n.$2} كم · ~${(n.$2 * 3).round() + 1} دق · ${_ago(n.$1.seenAt)}', '${n.$2} km · ~${(n.$2 * 3).round() + 1} min · ${_ago(n.$1.seenAt)}')),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              CallButton(phone: n.$1.phone),
+              SizedBox(width: 4),
+              IconButton.filled(
+                tooltip: tr('اعطيه الكوموند', 'Lui confier'),
+                icon: Icon(Icons.send),
+                onPressed: () => _assign(r, n.$1),
+              ),
+            ]),
+            onTap: () => _moveTo(n.$1.position!, 15),
+          ),
+    ]);
+  }
+
+  /// Un livreur choisi.
+  Widget _driverPanel(Driver d, bool busy) {
+    final current = widget.rides
+        .where((r) => r.driverId == d.id && r.isActive && r.status != RideStatus.requested)
+        .firstOrNull;
+    return ListView(shrinkWrap: true, padding: EdgeInsets.symmetric(vertical: 8), children: [
+      ListTile(
+        leading: CircleAvatar(
+          backgroundColor: busy ? TC.black : TC.green,
+          child: Icon(d.vehicle == Vehicle.car ? Icons.local_taxi : Icons.two_wheeler, color: Colors.white),
+        ),
+        title: Text(d.name, style: TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text(
+            '${d.vehicleLabel} · ${d.plate} · ${d.ratingLabel}\n${tr('آخر بلاصة', 'Dernière position')} ${_ago(d.seenAt)}'),
+        isThreeLine: true,
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          CallButton(phone: d.phone),
+          IconButton(
+            tooltip: tr('سكّر', 'Fermer'),
+            icon: Icon(Icons.close),
+            onPressed: () => setState(() => _driverId = null),
+          ),
+        ]),
+      ),
+      Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Text(
+            current == null
+                ? tr('فارغ، يستنّى كوموند', 'Libre, attend une commande')
+                : tr('في كوموند: ${current.serviceLabel} · ${current.statusText}', 'En course : ${current.serviceLabel} · ${current.statusText}'),
+            style: TextStyle(fontWeight: FontWeight.w700, color: current == null ? TC.green : TC.black)),
+      ),
+    ]);
   }
 }
