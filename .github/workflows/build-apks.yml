@@ -71,6 +71,16 @@ jobs:
         with:
           name: limdina-express-${{ matrix.app }}-v2.7.0
           path: ${{ matrix.app }}_app/build/app/outputs/flutter-apk/app-release.apk
+      - name: APK sur une branche (téléchargement sans connexion GitHub)
+        run: |
+          mkdir -p /tmp/apk-out
+          cp ${{ matrix.app }}_app/build/app/outputs/flutter-apk/app-release.apk "/tmp/apk-out/limdina-express-${{ matrix.app }}.apk"
+          cd /tmp/apk-out
+          git init -q -b apk-${{ matrix.app }}
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add . && git commit -qm "APK ${{ matrix.app }} $(date -u +%F)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk-${{ matrix.app }}
       - name: Play Store bundle (client)
         if: matrix.app == 'client'
         env:
