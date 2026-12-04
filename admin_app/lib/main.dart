@@ -1031,7 +1031,7 @@ class _LiveMapState extends State<_LiveMap> {
     final now = DateTime.now();
     final busyIds = {
       for (final r in widget.rides)
-        if (r.isActive && r.status != RideStatus.requested && r.driverId != null) r.driverId!
+        if (r.status.isActive && r.status != RideStatus.requested && r.driverId != null) r.driverId!
     };
     // Livreurs visibles : approuvés, en ligne, position récente.
     final live = [
@@ -1242,7 +1242,7 @@ class _LiveMapState extends State<_LiveMap> {
   /// Un livreur choisi.
   Widget _driverPanel(Driver d, bool busy) {
     final current = widget.rides
-        .where((r) => r.driverId == d.id && r.isActive && r.status != RideStatus.requested)
+        .where((r) => r.driverId == d.id && r.status.isActive && r.status != RideStatus.requested)
         .firstOrNull;
     return ListView(shrinkWrap: true, padding: EdgeInsets.symmetric(vertical: 8), children: [
       ListTile(
