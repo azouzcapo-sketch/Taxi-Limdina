@@ -74,7 +74,7 @@ jobs:
       - name: APK sur une branche (téléchargement sans connexion GitHub)
         run: |
           mkdir -p /tmp/apk-out
-          cp ${{ matrix.app }}_app/build/app/outputs/flutter-apk/app-release.apk "/tmp/apk-out/limdina-express-${{ matrix.app }}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "/tmp/apk-out/limdina-express-${{ matrix.app }}.apk"
           cd /tmp/apk-out
           git init -q -b apk-${{ matrix.app }}
           git config user.name "github-actions"
