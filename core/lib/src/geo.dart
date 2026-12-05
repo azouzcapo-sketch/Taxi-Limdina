@@ -49,7 +49,7 @@ class Place {
   const Place(this.name, this.detail, this.point);
 }
 
-const _ua = 'LimdinaExpress/2.0 (livraison a moto, Tunisie)';
+const _ua = 'Salangate/2.0 (livraison a moto, Tunisie)';
 
 Future<Object?> _getJson(Uri uri) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);

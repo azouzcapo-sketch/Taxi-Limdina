@@ -8,7 +8,7 @@ import 'package:tl_core/tl_core.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 Future<void> main() => runTaxiApp(
-      title: 'Limdina Express',
+      title: 'Salangaté',
       prefsKey: 'tl_client',
       anonymous: false,
       home: ClientRoot(),
@@ -145,7 +145,7 @@ class _Blocked extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
             SizedBox(height: 8),
-            Text(tr('اتّصل بـLimdina Express إذا تحب تفهم علاش.', 'Contacte Limdina Express pour en savoir plus.'),
+            Text(tr('اتّصل بـSalangaté إذا تحب تفهم علاش.', 'Contacte Salangaté pour en savoir plus.'),
                 textAlign: TextAlign.center, style: TextStyle(color: TC.onDarkMuted)),
             SizedBox(height: 24),
             FilledButton(
@@ -323,7 +323,7 @@ class _ClientLoginState extends State<ClientLogin> {
             ),
             SizedBox(height: 18),
             Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
-            Text('Limdina Express', style: t.headlineSmall?.copyWith(color: Colors.white)),
+            Text('Salangaté', style: t.headlineSmall?.copyWith(color: Colors.white)),
             Text(tr('نوصّلولك حوايجك بالموتو، بسرعة وبسوم واضح', 'On livre tes affaires à moto, vite et à prix clair'),
                 style: TextStyle(color: TC.onDarkMuted, fontSize: 15)),
             SizedBox(height: 24),
@@ -943,7 +943,7 @@ class _BookingScreenState extends State<BookingScreen> {
               ),
               SizedBox(width: 14),
               Expanded(
-                child: Text(name.isEmpty ? 'Limdina Express' : name,
+                child: Text(name.isEmpty ? 'Salangaté' : name,
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               ),
             ]),

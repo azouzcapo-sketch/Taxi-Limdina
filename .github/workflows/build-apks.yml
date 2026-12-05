@@ -12,11 +12,11 @@ jobs:
       matrix:
         include:
           - app: client
-            label: Limdina Express
+            label: Salangaté
           - app: driver
-            label: Limdina Express Livreur
+            label: Salangaté Livreur
           - app: admin
-            label: Limdina Express Admin
+            label: Salangaté Admin
     defaults:
       run:
         working-directory: ${{ matrix.app }}_app
@@ -31,7 +31,7 @@ jobs:
           channel: stable
           cache: true
       - name: Generate Android folder
-        run: flutter create . --org tn.limdinaexpress --project-name limdina_express_${{ matrix.app }} --platforms android
+        run: flutter create . --org tn.salangate --project-name salangate_${{ matrix.app }} --platforms android
       - name: Android settings
         run: |
           f=android/app/build.gradle.kts; [ -f "$f" ] || f=android/app/build.gradle
@@ -69,43 +69,15 @@ jobs:
           while IFS= read -r line; do echo "::error::${line:0:400}"; done < errors.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: limdina-express-${{ matrix.app }}-v2.7.0
+          name: salangate-${{ matrix.app }}-v2.7.0
           path: ${{ matrix.app }}_app/build/app/outputs/flutter-apk/app-release.apk
       - name: APK sur une branche (téléchargement sans connexion GitHub)
         run: |
           mkdir -p /tmp/apk-out
-          cp build/app/outputs/flutter-apk/app-release.apk "/tmp/apk-out/limdina-express-${{ matrix.app }}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "/tmp/apk-out/salangate-${{ matrix.app }}.apk"
           cd /tmp/apk-out
-          git init -q -b apk-${{ matrix.app }}
+          git init -q -b apk-sg-${{ matrix.app }}
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add . && git commit -qm "APK ${{ matrix.app }} $(date -u +%F)"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk-${{ matrix.app }}
-      - name: Play Store bundle (client)
-        if: matrix.app == 'client'
-        env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          set -o pipefail
-          flutter build appbundle --release 2>&1 | tail -5
-          grep -rhoE "targetSdk[A-Za-z]* *=? *[a-zA-Z0-9.]+" android/app/build.gradle* | head -3 | while read -r l; do echo "::notice::$l"; done
-          V=$(grep '^version:' pubspec.yaml | cut -d' ' -f2)
-          mkdir -p /tmp/out && cp build/app/outputs/bundle/release/app-release.aab "/tmp/out/limdina-express-$V.aab"
-          cd /tmp/out
-          # Signature release (clé d'importation Google Play) : remplace la signature de débogage.
-          if [ -n "$KS_B64" ] && [ -n "$KS_PW" ]; then
-            echo "$KS_B64" | base64 -d > /tmp/upload.jks
-            zip -q -d "limdina-express-$V.aab" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.EC' 'META-INF/MANIFEST.MF' || true
-            jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore /tmp/upload.jks -storepass "$KS_PW" -keypass "$KS_PW" "limdina-express-$V.aab" upload
-            rm -f /tmp/upload.jks
-            jarsigner -verify -certs "limdina-express-$V.aab" | tail -3
-            echo "::notice::AAB signé avec la clé d'importation (release)"
-          else
-            echo "::warning::Secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD absents : AAB signé en débogage, refusé par Google Play"
-          fi
-          git init -q -b play-aab
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add . && git commit -qm "AAB $V (non signé pour Play)"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" play-aab
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk-sg-${{ matrix.app }}

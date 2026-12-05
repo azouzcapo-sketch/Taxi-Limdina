@@ -2,7 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'models.dart';
 
 class TaxiConfig {
-  static const appName = 'Limdina Express';
+  static const appName = 'Salangaté';
   static const version = 'v2.7.0';
 
   /// Tarifs de départ. L'Admin les change ensuite depuis son application.
@@ -24,7 +24,7 @@ class TaxiConfig {
   static const functionsRegion = 'europe-west1';
 
   /// Préfixe des collections Firestore.
-  static const prefix = 'le_';
+  static const prefix = 'sg_';
 }
 
 /// Projet Firebase (créé sous le nom taxi-limdina) (valeurs de google-services.json).

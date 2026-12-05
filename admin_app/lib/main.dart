@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:tl_core/tl_core.dart';
 
 Future<void> main() => runTaxiApp(
-      title: 'Limdina Express Admin',
+      title: 'Salangaté Admin',
       prefsKey: 'tl_admin',
       home: AdminGate(),
     );
@@ -40,7 +40,7 @@ class _AdminGateState extends State<AdminGate> {
           Icon(Icons.admin_panel_settings, color: TC.yellow, size: 64),
           SizedBox(height: 16),
 Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
-          Text('Limdina Express · Admin',
+          Text('Salangaté · Admin',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
           SizedBox(height: 28),
@@ -591,7 +591,7 @@ class _DriversState extends State<_Drivers> {
     if (widget.drivers.isEmpty) {
       return EmptyState(
           icon: Icons.sports_motorsports_outlined,
-          text: tr('مازال حتى ليفرور ما تسجّل. خلّيهم يسطّبو Limdina Express Livreur.', 'Aucun livreur inscrit. Fais-leur installer Limdina Express Livreur.'));
+          text: tr('مازال حتى ليفرور ما تسجّل. خلّيهم يسطّبو Salangaté Livreur.', 'Aucun livreur inscrit. Fais-leur installer Salangaté Livreur.'));
     }
     final per = <String, _Money>{};
     final total = _Money();

@@ -5,7 +5,7 @@ import 'package:tl_core/tl_core.dart';
 import 'online_service.dart';
 
 Future<void> main() => runTaxiApp(
-      title: 'Limdina Express Livreur',
+      title: 'Salangaté Livreur',
       prefsKey: 'tl_driver',
       home: DriverRoot(),
     );
@@ -35,7 +35,7 @@ class DriverRoot extends StatelessWidget {
           DriverStatus.blocked => _WaitScreen(
               icon: Icons.block,
               title: tr('الكونت متاعك موقوف', 'Ton compte est bloqué'),
-              text: tr('اتّصل بالـAdmin متاع Limdina Express.', 'Contacte l’Admin de Limdina Express.')),
+              text: tr('اتّصل بالـAdmin متاع Salangaté.', 'Contacte l’Admin de Salangaté.')),
           DriverStatus.approved => DriverHome(driver: d),
         };
       },
@@ -157,7 +157,7 @@ class _DriverSignupState extends State<DriverSignup> {
               ),
               SizedBox(height: 18),
 Text(TaxiConfig.version, style: TextStyle(color: TC.onDarkMuted, fontSize: 12)),
-              Text('Limdina Express · Livreur',
+              Text('Salangaté · Livreur',
                   style: t.headlineSmall?.copyWith(color: Colors.white)),
               Text(tr('سجّل باش تخدم معانا', 'Inscris-toi pour travailler avec nous'), style: TextStyle(color: TC.onDarkMuted)),
               SizedBox(height: 28),

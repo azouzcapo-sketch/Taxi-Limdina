@@ -73,7 +73,7 @@ class TaxiMap extends StatelessWidget {
       children: [
         TileLayer(
           urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'tn.limdinaexpress',
+          userAgentPackageName: 'tn.salangate',
           tileBuilder: muted
               ? (context, tile, _) => ColorFiltered(colorFilter: _grey, child: tile)
               : null,

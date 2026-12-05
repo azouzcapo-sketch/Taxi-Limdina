@@ -1,12 +1,12 @@
-# Limdina Express – Conditions d'utilisation
+# Salangaté – Conditions d'utilisation
 
 *Dernière mise à jour : 2 décembre 2026*
 
-En utilisant l'application Limdina Express, tu acceptes les conditions suivantes.
+En utilisant l'application Salangaté, tu acceptes les conditions suivantes.
 
 ## Le service
 
-Limdina Express met en relation des clients et des livreurs indépendants à Tunis pour la livraison de colis, les courses (« achète et apporte ») et le transport de personnes. Le prix affiché dans l'application est calculé selon la distance, avant la commande.
+Salangaté met en relation des clients et des livreurs indépendants à Tunis pour la livraison de colis, les courses (« achète et apporte ») et le transport de personnes. Le prix affiché dans l'application est calculé selon la distance, avant la commande.
 
 ## Compte
 
@@ -22,8 +22,8 @@ Limdina Express met en relation des clients et des livreurs indépendants à Tun
 
 ## Responsabilités
 
-- Le livreur doit traiter la commande avec soin. En cas de problème (colis abîmé, retard, comportement), contacte Limdina Express à l'adresse ci-dessous.
-- Limdina Express peut bloquer un compte en cas d'abus (fausses commandes, insultes, fraude).
+- Le livreur doit traiter la commande avec soin. En cas de problème (colis abîmé, retard, comportement), contacte Salangaté à l'adresse ci-dessous.
+- Salangaté peut bloquer un compte en cas d'abus (fausses commandes, insultes, fraude).
 - Le service peut être interrompu temporairement (maintenance, problème technique).
 
 ## Données personnelles
@@ -36,4 +36,4 @@ Ces conditions sont soumises au droit tunisien.
 
 ## Contact
 
-Limdina Express – Tunis, Tunisie – azouzcapo@gmail.com
+Salangaté – Tunis, Tunisie – azouzcapo@gmail.com

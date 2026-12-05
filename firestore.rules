@@ -6,48 +6,48 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function me() { return request.auth.uid; }
     function isAdmin() {
-      return signedIn() && exists(/databases/$(database)/documents/le_admins/$(request.auth.uid));
+      return signedIn() && exists(/databases/$(database)/documents/sg_admins/$(request.auth.uid));
     }
     function isDriver() {
       return signedIn()
-        && exists(/databases/$(database)/documents/le_drivers/$(request.auth.uid))
-        && get(/databases/$(database)/documents/le_drivers/$(request.auth.uid)).data.status == 'approved';
+        && exists(/databases/$(database)/documents/sg_drivers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/sg_drivers/$(request.auth.uid)).data.status == 'approved';
     }
     function isClient() {
       return signedIn()
-        && exists(/databases/$(database)/documents/le_clients/$(request.auth.uid))
-        && get(/databases/$(database)/documents/le_clients/$(request.auth.uid)).data.get('blocked', false) == false;
+        && exists(/databases/$(database)/documents/sg_clients/$(request.auth.uid))
+        && get(/databases/$(database)/documents/sg_clients/$(request.auth.uid)).data.get('blocked', false) == false;
       // (un client supprimé est aussi bloqué)
     }
     function secretExists() {
-      return exists(/databases/$(database)/documents/le_secret/admin);
+      return exists(/databases/$(database)/documents/sg_secret/admin);
     }
     function secretPin() {
-      return get(/databases/$(database)/documents/le_secret/admin).data.pin;
+      return get(/databases/$(database)/documents/sg_secret/admin).data.pin;
     }
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
     // ---------- Admin ----------
-    // Devenir admin : le code doit correspondre à le_secret/admin (0000 tant qu'il n'existe pas).
-    match /le_admins/{uid} {
+    // Devenir admin : le code doit correspondre à sg_secret/admin (0000 tant qu'il n'existe pas).
+    match /sg_admins/{uid} {
       allow read: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid
         && ((secretExists() && request.resource.data.pin == secretPin())
             || (!secretExists() && request.resource.data.pin == '0000'));
       allow delete: if isAdmin();
     }
-    match /le_secret/{id} {
+    match /sg_secret/{id} {
       allow read, write: if isAdmin();
     }
-    match /le_config/{id} {
+    match /sg_config/{id} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
     // ---------- Clients ----------
-    match /le_clients/{uid} {
+    match /sg_clients/{uid} {
       allow read: if signedIn() && (me() == uid || isAdmin() || isDriver());
       allow create: if signedIn() && me() == uid
         && request.resource.data.get('blocked', false) == false
@@ -58,7 +58,7 @@ service cloud.firestore {
     }
 
     // ---------- Chauffeurs ----------
-    match /le_drivers/{uid} {
+    match /sg_drivers/{uid} {
       allow read: if signedIn();
       allow create: if signedIn() && me() == uid
         && request.resource.data.status == 'pending'
@@ -75,7 +75,7 @@ service cloud.firestore {
     }
 
     // ---------- Courses ----------
-    match /le_rides/{id} {
+    match /sg_rides/{id} {
       allow read: if signedIn() && (
         resource.data.clientId == me() || isDriver() || isAdmin());
 

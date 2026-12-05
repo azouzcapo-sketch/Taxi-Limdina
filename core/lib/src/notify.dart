@@ -33,8 +33,8 @@ class Notifier {
         body,
         const NotificationDetails(
           android: AndroidNotificationDetails(
-            'limdina_express_events',
-            'Limdina Express',
+            'salangate_events',
+            'Salangaté',
             channelDescription: 'Nouvelles livraisons et suivi',
             importance: Importance.max,
             priority: Priority.high,

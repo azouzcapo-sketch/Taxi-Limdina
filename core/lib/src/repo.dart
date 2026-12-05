@@ -3,7 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'config.dart';
 import 'models.dart';
 
-/// Accès Firestore commun aux 3 applications Limdina Express.
+/// Accès Firestore commun aux 3 applications Salangaté.
 ///   le_config/settings  tarifs + code admin
 ///   le_drivers/{uid}    name, phone, plate, moto, status, online, position, seenAt
 ///   le_rides/{id}       client, pickup, dest, prix, statut, chauffeur, position chauffeur

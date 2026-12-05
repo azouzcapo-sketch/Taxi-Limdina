@@ -1,5 +1,5 @@
 /**
- * Limdina Express – paiement par carte avec Konnect (konnect.network).
+ * Salangaté – paiement par carte avec Konnect (konnect.network).
  *
  * Deux fonctions :
  *  - konnectCreatePayment (appelée par l'application client) : crée le
@@ -21,7 +21,7 @@ admin.initializeApp();
 const db = admin.firestore();
 
 const REGION = 'europe-west1';
-const PREFIX = 'le_';
+const PREFIX = 'sg_';
 const KONNECT_API_KEY = defineSecret('KONNECT_API_KEY');
 const KONNECT_WALLET_ID = defineSecret('KONNECT_WALLET_ID');
 /** « sandbox » pour les tests, « live » pour les vrais paiements. */
@@ -101,7 +101,7 @@ exports.konnectCreatePayment = onCall(
         token: 'TND',
         amount: millimes,
         type: 'immediate',
-        description: `Limdina Express – courses #${rideId.slice(0, 5).toUpperCase()}`,
+        description: `Salangaté – courses #${rideId.slice(0, 5).toUpperCase()}`,
         acceptedPaymentMethods: ['wallet', 'bank_card', 'e-DINAR'],
         lifespan: 10,
         checkoutForm: false,

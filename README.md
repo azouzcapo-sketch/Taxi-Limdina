@@ -1,12 +1,12 @@
-# Limdina Express
+# Salangaté
 
 Livraison à moto (colis et achats) et taxi voiture (chauffeurs avec licence) en 3 applications Android séparées (interface en arabe tunisien) :
 
 | Dossier | Application | Rôle |
 |---|---|---|
-| `client_app` | **Limdina Express** | envoyer un colis ou faire acheter quelque chose, voir le prix, suivre le livreur, l'appeler |
-| `driver_app` | **Limdina Express Livreur** | inscription (validée par l'admin), en ligne / hors ligne, accepter une course, étapes de la course, gains du jour |
-| `admin_app` | **Limdina Express Admin** | valider / bloquer les chauffeurs, toutes les courses, statistiques, tarifs, commission, code admin |
+| `client_app` | **Salangaté** | envoyer un colis ou faire acheter quelque chose, voir le prix, suivre le livreur, l'appeler |
+| `driver_app` | **Salangaté Livreur** | inscription (validée par l'admin), en ligne / hors ligne, accepter une course, étapes de la course, gains du jour |
+| `admin_app` | **Salangaté Admin** | valider / bloquer les chauffeurs, toutes les courses, statistiques, tarifs, commission, code admin |
 
 `core` contient le code commun (Firebase, modèles, carte OpenStreetMap, thème).
 
@@ -19,7 +19,7 @@ Chaque envoi sur GitHub fabrique les 3 APK (onglet **Actions** → dernier run �
 
 ## Firebase
 
-Projet Firebase propre à Limdina Express. Remplir `TaxiFirebase` dans `core/lib/src/config.dart`
+Projet Firebase propre à Salangaté. Remplir `TaxiFirebase` dans `core/lib/src/config.dart`
 avec les valeurs de `google-services.json`, activer **Authentication → Anonyme** et créer **Firestore**.
 Règles minimales : lecture / écriture pour les utilisateurs connectés.
 

@@ -1,8 +1,8 @@
-# Limdina Express – Politique de confidentialité
+# Salangaté – Politique de confidentialité
 
 *Dernière mise à jour : 2 décembre 2026*
 
-Limdina Express est un service de livraison de colis et de courses à Tunis, avec un service de transport de personnes. Cette page explique quelles données l'application utilise, pourquoi, et comment les supprimer.
+Salangaté est un service de livraison de colis et de courses à Tunis, avec un service de transport de personnes. Cette page explique quelles données l'application utilise, pourquoi, et comment les supprimer.
 
 ## Données collectées
 
@@ -30,11 +30,11 @@ Les données sont gardées tant que le compte existe. Quand le compte est suppri
 
 ## Contact
 
-Limdina Express – Tunis, Tunisie – azouzcapo@gmail.com
+Salangaté – Tunis, Tunisie – azouzcapo@gmail.com
 
 ---
 
-# Limdina Express – سياسة الخصوصية
+# Salangaté – سياسة الخصوصية
 
 *آخر تحديث: 2 ديسمبر 2026*
 

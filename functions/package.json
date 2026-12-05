@@ -1,6 +1,6 @@
 {
-  "name": "limdina-express-functions",
-  "description": "Paiement par carte (Konnect) pour Limdina Express",
+  "name": "salangate-functions",
+  "description": "Paiement par carte (Konnect) pour Salangaté",
   "private": true,
   "main": "index.js",
   "engines": { "node": "20" },

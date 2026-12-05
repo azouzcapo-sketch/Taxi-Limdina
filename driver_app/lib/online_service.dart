@@ -18,8 +18,8 @@ class OnlineService {
     _inited = true;
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
-        channelId: 'limdina_express_online',
-        channelName: 'Limdina Express – en ligne',
+        channelId: 'salangate_online',
+        channelName: 'Salangaté – en ligne',
         channelDescription: 'Reste connecté pour recevoir les commandes',
         channelImportance: NotificationChannelImportance.LOW,
         priority: NotificationPriority.LOW,
@@ -41,7 +41,7 @@ class OnlineService {
       _init();
       if (await FlutterForegroundTask.isRunningService) return;
       await FlutterForegroundTask.startService(
-        notificationTitle: tr('Limdina Express · إنتي في الخدمة', 'Limdina Express · Tu es en ligne'),
+        notificationTitle: tr('Salangaté · إنتي في الخدمة', 'Salangaté · Tu es en ligne'),
         notificationText: tr('توصلك نوتيفيكاسيون كي تجي كوموند جديدة', 'Tu seras prévenu à chaque nouvelle commande'),
         callback: onlineServiceCallback,
       );
